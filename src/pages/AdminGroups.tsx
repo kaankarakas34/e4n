@@ -1,3 +1,4 @@
+import { PageHeader } from '../shared/Panel';
 import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '../stores/authStore';
 import { Card, CardContent, CardHeader, CardTitle } from '../shared/Card';
@@ -65,25 +66,16 @@ export function AdminGroups() {
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="flex flex-col sm:flex-row items-center justify-between mb-6 gap-4">
-          <h1 className="text-3xl font-bold text-gray-900">Grup Yönetimi</h1>
-
-          <div className="flex space-x-2 bg-white p-1 rounded-lg border shadow-sm">
-            <button
-              onClick={() => setActiveTab('GROUPS')}
-              className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'GROUPS' ? 'bg-indigo-50 text-indigo-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
-            >
-              Gruplar
-            </button>
-
-            <button
-              onClick={() => setActiveTab('SHUFFLE')}
-              className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'SHUFFLE' ? 'bg-orange-50 text-orange-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
-            >
-              Shuffle
-            </button>
+        <PageHeader eyebrow="Yönetim / Gruplar" title="Grup Yönetimi" actions={
+          <div className="flex gap-1 rounded-md border border-e4n-border bg-e4n-surface p-1">
+            {([['GROUPS', 'Gruplar'], ['SHUFFLE', 'Shuffle']] as const).map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={activeTab === id} onClick={() => setActiveTab(id)}
+                className={'min-h-11 rounded px-4 text-sm font-semibold ' + (activeTab === id ? 'bg-e4n-red text-white' : 'text-e4n-muted hover:text-e4n-white')}>
+                {label}
+              </button>
+            ))}
           </div>
-        </div>
+        } />
 
         {activeTab === 'GROUPS' && (
           <AdminGroupCatalog refreshVersion={catalogVersion} onCreate={() => { creationId.current = crypto.randomUUID(); setNewItemName(''); setIsGroupModalOpen(true); }} />

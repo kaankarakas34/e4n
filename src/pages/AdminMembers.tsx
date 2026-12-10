@@ -308,10 +308,10 @@ export function AdminMembers() {
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="flex items-center justify-between mb-6">
-          <h1 className="text-3xl font-bold text-gray-900">Üye İşlemleri</h1>
+        <div className="mb-8 flex flex-col gap-3 border-b border-e4n-border pb-6 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+          <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-e4n-muted">Yönetim / Üyeler</p><h1 className="mt-2 font-display text-3xl font-black tracking-[-0.045em] text-e4n-white sm:text-5xl">Üye İşlemleri</h1></div>
           <Button variant="outline" onClick={() => setShowManagement(false)}>Üye listesine dön</Button>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button onClick={() => setShowInviteModal(true)} className="flex items-center bg-emerald-600 hover:bg-emerald-700 text-white">
               <Mail className="h-4 w-4 mr-2" />
               Üyelik Linki Gönder

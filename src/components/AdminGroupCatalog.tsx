@@ -5,6 +5,7 @@ import {adminGroupCatalogApi,filterGroupCatalog} from '../api/adminGroupCatalog'
 import type {GroupCatalog} from '../api/adminGroupCatalog';
 import {directoryStatus} from '../api/adminMemberDirectory';
 import {Button} from '../shared/Button';
+const groupLink='mt-1 inline-flex min-h-11 items-center font-semibold underline decoration-e4n-red decoration-2 underline-offset-4';
 export function AdminGroupCatalog({onCreate,refreshVersion}:{onCreate:()=>void;refreshVersion:number}) {
   const {user,token}=useAuthStore();const context=`${user?.id}:${user?.role}:${token}`;
   const location=useLocation();
@@ -33,14 +34,41 @@ export function AdminGroupCatalog({onCreate,refreshVersion}:{onCreate:()=>void;r
     {error?<div role="alert"><p>{error}</p><Button onClick={()=>setRefresh(n=>n+1)}>Grupları tekrar yükle</Button></div>:loadedFor!==context?<p role="status">Yükleniyor...</p>:<>
       <p>Okuma zamanı: {new Date(data!.asOf).toLocaleString('tr-TR')} · Toplam {groups.length} grup</p>
       <div className="grid sm:grid-cols-2 gap-3"><label>Grup ara<input aria-label="Grup ara" className="border rounded p-2 w-full" value={search} onChange={e=>setSearch(e.target.value)}/></label><label>Grup durumu<select aria-label="Grup durumu filtresi" className="border rounded p-2 w-full" value={status} onChange={e=>setStatus(e.target.value)}><option value="ALL">Tüm durumlar</option><option value="UNKNOWN">Durum bilinmiyor</option>{statuses.map(s=><option key={s} value={`VALUE:${s}`}>{directoryStatus(s)}</option>)}</select></label></div>
-      <p>Filtrede {rows.length} grup</p><div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">{rows.map(g=><article key={g.id} className="border rounded-lg p-5 space-y-3 bg-white"><h3 className="text-xl font-bold break-words">{g.name}</h3><p>Grup durumu: {directoryStatus(g.status)}</p><dl className="grid grid-cols-2 gap-2 text-sm">{[['Toplam kayıt',g.total_records],['Aktif kayıt',g.active_records],['Talep kaydı',g.requested_records],['Diğer durum',g.other_records],['Durum bilinmiyor',g.unknown_records]].map(([label,n])=><div key={label}><dt className="text-gray-500">{label}</dt><dd className="font-semibold">{n}</dd></div>)}</dl><p className="text-sm">Kapasite: {g.capacity.member_records} / 35 üye · Başkan: {g.capacity.president_records}</p>{g.capacity.role_ambiguous?<p role="alert" className="text-red-700">Başkan kayıtları çelişiyor. Kabul öncesi kontrol gerekli.</p>:g.capacity.member_records>35?<p role="alert" className="text-red-700">Mevcut grup kapasiteyi aşıyor.</p>:<p className="text-sm">Boş üye koltuğu: {g.capacity.available_seats}</p>}
-        {choosingGroup
-          ? <Link className="inline-block text-indigo-700 underline" to={`/admin/groups/${g.id}?tab=applications`}
-            state={{introVisit:visitCandidate}} aria-label={g.name+' grubunu seç'}>Bu grubu seç</Link>
-          : <Link className="inline-block text-indigo-700 underline" to={`/admin/groups/${g.id}` + (visitOperations ? '?tab=applications' : '')}>
-            {visitOperations ? 'Ziyaret ve teklif işlemlerini aç' : 'Grup detayını aç'}
-          </Link>}
-      </article>)}</div>
+      <p>Filtrede {rows.length} grup</p>
+      {/* Her grup 35 koltuk: siyah = dolu üye koltuğu, kırmızı = talep kaydı, çember = boş */}
+      {rows.length>0&&<div className="rounded-[20px] bg-e4n-white p-5 text-e4n-black sm:p-8">
+        <p className="font-display text-4xl font-black leading-[1.05] tracking-[-0.045em] sm:text-5xl">{rows.reduce((n,g)=>n+g.capacity.available_seats,0)} boş koltuk.</p>
+        <p className="mt-2 text-base">Her grupta 35 kişi, her meslekten tek temsilci.</p>
+        <div className="mt-7 border-t border-e4n-black">
+        {rows.map(g=>{
+        const full=Math.min(35,g.capacity.member_records),asked=Math.min(35-full,g.requested_records);
+        return <article key={g.id} className="grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-4 border-b border-e4n-black py-6 xl:grid-cols-[minmax(200px,1fr)_auto_110px]">
+          <div className="min-w-0">
+            <h3 className="break-words text-[22px] font-bold tracking-[-0.03em]">{g.name}</h3>
+            <p className="text-sm">Grup durumu: {directoryStatus(g.status)}</p>
+            {choosingGroup
+              ? <Link className={groupLink} to={`/admin/groups/${g.id}?tab=applications`}
+                state={{introVisit:visitCandidate}} aria-label={g.name+' grubunu seç'}>Bu grubu seç</Link>
+              : <Link className={groupLink} to={`/admin/groups/${g.id}` + (visitOperations ? '?tab=applications' : '')}>
+                {visitOperations ? 'Ziyaret ve teklif işlemlerini aç' : 'Grup detayını aç'}
+              </Link>}
+          </div>
+          <p className="text-right xl:order-last">
+            <b className="block text-[44px] font-extrabold leading-none tracking-[-0.05em]">{g.capacity.member_records}</b>
+            <span className="text-sm">/ 35 dolu</span>
+          </p>
+          <div className="col-span-2 min-w-0 xl:col-span-1 xl:max-w-[290px]">
+            <div role="img" aria-label={`35 koltuğun ${full} tanesi dolu`} className="grid w-max grid-cols-12 gap-1.5">
+              {Array.from({length:35},(_,i)=><i key={i} className={'h-4 w-4 rounded-full border-[1.5px] '+(i<full?'border-e4n-black bg-e4n-black':i<full+asked?'border-e4n-red bg-e4n-red':'border-e4n-muted')}/>)}
+            </div>
+            <p className="mt-2 text-xs">Kapasite: {g.capacity.member_records} / 35 üye · Başkan: {g.capacity.president_records}</p>
+            {g.capacity.role_ambiguous?<p role="alert" className="text-sm font-semibold">Başkan kayıtları çelişiyor. Kabul öncesi kontrol gerekli.</p>:g.capacity.member_records>35?<p role="alert" className="text-sm font-semibold">Mevcut grup kapasiteyi aşıyor.</p>:<p className="text-xs">Boş üye koltuğu: {g.capacity.available_seats}</p>}
+            <p className="mt-1 text-xs">{[['Toplam kayıt',g.total_records],['Aktif kayıt',g.active_records],['Talep kaydı',g.requested_records],['Diğer durum',g.other_records],['Durum bilinmiyor',g.unknown_records]].map(([label,n])=>`${label}: ${n}`).join(' · ')}</p>
+          </div>
+        </article>;})}
+        </div>
+        <p className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm">{[['bg-e4n-black border-e4n-black','Dolu koltuk'],['bg-e4n-red border-e4n-red','Talep var'],['border-e4n-muted','Boş']].map(([dot,label])=><span key={label} className="inline-flex items-center gap-2"><i aria-hidden="true" className={'h-4 w-4 rounded-full border-[1.5px] '+dot}/>{label}</span>)}</p>
+      </div>}
       {!groups.length?<p className="p-8 text-center">{choosingGroup?'Ziyaret için aktif grup bulunamadı.':'Henüz hiç grup yok.'}</p>:!rows.length?<p className="p-8 text-center">Bu filtrede grup bulunamadı.</p>:null}
     </>}
   </section>;

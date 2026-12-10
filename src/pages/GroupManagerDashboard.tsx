@@ -1,3 +1,4 @@
+import { PageHeader, StatTile, StatGrid } from '../shared/Panel';
 import { GroupMembershipPanel } from '../components/GroupMembershipPanel';
 import { GroupResponsibilities } from '../components/GroupResponsibilities';
 import { MembershipIntroPanel } from '../components/MembershipIntroTasks';
@@ -256,17 +257,9 @@ function GroupManagementOverview() {
         <div className="min-h-screen bg-gray-50">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
                 {attendanceNotice?.context === attendanceContext && <p role="status" className="mb-4">{attendanceNotice.text}</p>}
-                {/* Header Section */}
-                <div className="mb-8">
-                    <Button onClick={()=>navigate('/membership-history')}>Grup Üyelik Geçmişim</Button>
-                    <h1 className="text-3xl font-bold text-gray-900 flex items-center">
-                        <Users className="h-8 w-8 text-red-600 mr-3" />
-                        {selectedGroup.name} Yönetim Paneli
-                    </h1>
-                    <p className="text-gray-500 mt-2">
-                        Grup Başkanı: {user.name} • {selectedGroup.status === 'ACTIVE' ? 'Aktif Grup' : 'Pasif'}
-                    </p>
-                </div>
+                <PageHeader eyebrow="Grup yönetimi" title={selectedGroup.name}
+                    description={<>Grup Başkanı: {user.name} • {selectedGroup.status === 'ACTIVE' ? 'Aktif Grup' : 'Pasif'}</>}
+                    actions={<Button variant="quiet" onClick={()=>navigate('/membership-history')}>Grup Üyelik Geçmişim</Button>} />
 
                 {/* Tabs */}
                 <div className="flex space-x-4 border-b border-gray-200 mb-6 overflow-x-auto">
@@ -282,8 +275,8 @@ function GroupManagementOverview() {
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id as any)}
                             className={`py-3 px-4 text-sm font-medium border-b-2 flex items-center whitespace-nowrap transition-colors ${activeTab === tab.id
-                                ? 'border-red-600 text-red-600'
-                                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                                ? 'border-e4n-red text-e4n-white'
+                                : 'border-transparent text-e4n-muted hover:text-e4n-white'
                                 }`}
                         >
                             <tab.icon className="h-4 w-4 mr-2" />
@@ -303,67 +296,12 @@ function GroupManagementOverview() {
                 {/* CONTENT: OVERVIEW */}
                 {activeTab === 'OVERVIEW' && (
                     <div className="space-y-6">
-                        {/* Summary Cards */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                            <Card className="bg-white border-l-4 border-l-blue-500">
-                                <CardContent className="p-6">
-                                    <div className="flex justify-between items-start">
-                                        <div>
-                                            <p className="text-sm font-medium text-gray-500">Toplam Üye</p>
-                                            <h3 className="text-2xl font-bold text-gray-900 mt-1">{members.filter((m: any) => m.status === 'ACTIVE').length}</h3>
-                                        </div>
-                                        <div className="p-2 bg-blue-50 rounded-lg">
-                                            <Users className="h-6 w-6 text-blue-600" />
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-
-                            <Card className="bg-white border-l-4 border-l-green-500">
-                                <CardContent className="p-6">
-                                    <div className="flex justify-between items-start">
-                                        <div>
-                                            <p className="text-sm font-medium text-gray-500">Birebir Görüşmeler</p>
-                                            <h3 className="text-2xl font-bold text-gray-900 mt-1">{stats.referralsThisMonth}</h3>
-                                            <p className="text-xs text-green-600 mt-1">Bu ay</p>
-                                        </div>
-                                        <div className="p-2 bg-green-50 rounded-lg">
-                                            <CheckCircle className="h-6 w-6 text-green-600" />
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-
-                            <Card className="bg-white border-l-4 border-l-yellow-500">
-                                <CardContent className="p-6">
-                                    <div className="flex justify-between items-start">
-                                        <div>
-                                            <p className="text-sm font-medium text-gray-500">Ziyaretçi Sayısı</p>
-                                            <h3 className="text-2xl font-bold text-gray-900 mt-1">{stats.visitorsThisMonth}</h3>
-                                            <p className="text-xs text-gray-500 mt-1">Hedef: 10</p>
-                                        </div>
-                                        <div className="p-2 bg-yellow-50 rounded-lg">
-                                            <UserPlus className="h-6 w-6 text-yellow-600" />
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-
-                            <Card className="bg-white border-l-4 border-l-purple-500">
-                                <CardContent className="p-6">
-                                    <div className="flex justify-between items-start">
-                                        <div>
-                                            <p className="text-sm font-medium text-gray-500">Toplam Ciro</p>
-                                            <h3 className="text-2xl font-bold text-gray-900 mt-1">₺{stats.totalTurnover.toLocaleString()}</h3>
-                                            <p className="text-xs text-gray-500 mt-1">Genel Toplam</p>
-                                        </div>
-                                        <div className="p-2 bg-purple-50 rounded-lg">
-                                            <DollarSign className="h-6 w-6 text-purple-600" />
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        </div>
+                        <StatGrid>
+                            <StatTile label="Toplam Üye" value={members.filter((m: any) => m.status === 'ACTIVE').length} symbol="07-community" />
+                            <StatTile label="Birebir Görüşmeler" value={stats.referralsThisMonth} hint="Bu ay" symbol="02-connection" />
+                            <StatTile label="Ziyaretçi Sayısı" value={stats.visitorsThisMonth} hint="Hedef: 10" symbol="08-opportunity" />
+                            <StatTile label="Toplam Ciro" value={`₺${stats.totalTurnover.toLocaleString()}`} hint="Genel Toplam" symbol="05-referral" />
+                        </StatGrid>
 
                         {/* Grup Bilgileri & Planlanmış Toplantı Tarihleri */}
                         <Card className="border-gray-200">

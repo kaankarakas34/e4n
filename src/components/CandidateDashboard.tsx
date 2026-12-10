@@ -144,34 +144,36 @@ export function CandidateDashboard({ name, state, onRefresh }: {
   // Ad ve e-posta adresin # kısmında gider; bu kısım sunucu kayıtlarına düşmez.
   const calendarUrl = 'https://kabumi.co/e4n#' + new URLSearchParams({ ad: name, eposta: email ?? '' }).toString();
 
-  return <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
-    <header>
-      <h1 className="text-3xl font-bold tracking-tight text-gray-900">Hoş geldiniz, {name}</h1>
+  return <div className="min-h-screen text-e4n-white"><main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 sm:py-12">
+    <header className="relative overflow-hidden py-2">
+      <img src="/brand/hero.svg" alt="" aria-hidden="true" className="pointer-events-none absolute right-0 top-0 hidden h-full w-auto md:block" />
+      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-e4n-muted">Üye alanı / Başlangıç</p>
+      <h1 className="mt-3 max-w-xl font-display text-4xl font-black leading-[0.95] tracking-[-0.05em] sm:text-5xl">Hoş geldin, {name}.</h1>
     </header>
-    <section className={'rounded-xl border px-5 py-6 sm:p-7 ' + (locked ? 'border-amber-300 bg-amber-50' : 'border-gray-200 bg-white')}
+    <section className={'rounded-lg border bg-e4n-surface px-5 py-6 sm:p-8 ' + (locked ? 'border-e4n-border border-l-4 border-l-e4n-red' : 'border-e4n-border')}
       aria-label="Üyelik durumunuz">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-xl space-y-2">
-          {group && <p className="text-sm font-medium text-gray-600">{group}</p>}
-          <h2 className="text-2xl font-bold text-gray-900">{step.title}</h2>
-          <p className="text-gray-700">{step.detail}</p>
-          {step.meetUrl && <a className="inline-flex min-h-10 items-center font-semibold text-indigo-700 underline"
+          {group && <p className="text-sm font-medium text-e4n-muted">{group}</p>}
+          <h2 className="text-2xl font-bold tracking-tight">{step.title}</h2>
+          <p className="text-e4n-muted">{step.detail}</p>
+          {step.meetUrl && <a className="inline-flex min-h-10 items-center font-semibold underline decoration-e4n-red decoration-2 underline-offset-4"
             href={step.meetUrl} target="_blank" rel="noreferrer">Google Meet görüşmesine katıl</a>}
-          {step.action && <Link className="inline-flex min-h-10 items-center font-semibold text-indigo-700 underline" to="/membership">
+          {step.action && <Link className="inline-flex min-h-10 items-center font-semibold underline decoration-e4n-red decoration-2 underline-offset-4" to="/membership">
             {step.action}
           </Link>}
-          {locked && !booked && !calendar && <Button disabled={busy} onClick={openCalendar}>
+          {locked && !booked && !calendar && <Button variant="brand" disabled={busy} onClick={openCalendar}>
             {busy ? 'Takvim açılıyor…' : 'Tanışma saatini seç'}
           </Button>}
-          {locked && booked && <p className="text-sm text-gray-700">Saati değiştirmek veya iptal etmek için davet e-postanızı kullanın.</p>}
-          {error && <p role="alert" className="text-sm text-red-800">Takvim açılamadı. Durumu yenileyip tekrar deneyin.</p>}
+          {locked && booked && <p className="text-sm text-e4n-muted">Saati değiştirmek veya iptal etmek için davet e-postanızı kullanın.</p>}
+          {error && <p role="alert" className="text-sm font-semibold">Takvim açılamadı. Durumu yenileyip tekrar deneyin.</p>}
         </div>
-        <Button variant="outline" disabled={busy} onClick={onRefresh}>Durumu yenile</Button>
+        <Button variant="quiet" disabled={busy} onClick={onRefresh}>Durumu yenile</Button>
       </div>
       {locked && calendar && <div className="-mx-5 mt-5 sm:mx-0">
         <iframe ref={frame} src={calendarUrl} title="Tanışma görüşmesi takvimi" style={{ height }}
           className="block w-full border-0 bg-white sm:rounded-xl" />
-        <p className="mt-2 px-5 text-sm text-gray-700 sm:px-0">
+        <p className="mt-2 px-5 text-sm text-e4n-muted sm:px-0">
           Saati seçtikten sonra “Durumu yenile”ye basın. Takvim görünmüyorsa{' '}
           <a className="font-semibold underline" href={calendarUrl} target="_blank" rel="noreferrer">yeni sekmede açın</a>.
         </p>
@@ -181,5 +183,5 @@ export function CandidateDashboard({ name, state, onRefresh }: {
     <MembershipIntroTasks />
     <OrientationReviewTasks />
     <CandidateDiscovery locked={locked} />
-  </main>;
+  </main></div>;
 }

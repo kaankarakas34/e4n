@@ -7,7 +7,16 @@ export default {
     container: {
       center: true,
     },
-    extend: {},
+    extend: {
+      // E4N Brand System v1 (Pathways) — kaynak: e4nbrand/developer/tokens.css
+      colors: {
+        e4n: {
+          black: '#050505', surface: '#111111', elevated: '#191919', border: '#292929',
+          red: '#D00000', symbol: '#E31B23', white: '#F5F5F5', muted: '#A1A1AA',
+        },
+      },
+      fontFamily: { display: ['"Inter Display"', 'Inter', 'system-ui', 'sans-serif'] },
+    },
   },
   plugins: [],
 };

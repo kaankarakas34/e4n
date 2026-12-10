@@ -6,6 +6,7 @@ import { useAuthStore } from './stores/authStore';
 import { LandingPage } from './pages/LandingPage';
 const MembershipHistory = React.lazy(() => import('./pages/MembershipHistory').then(m => ({ default: m.MembershipHistory })));
 const MembershipRecords = React.lazy(() => import('./pages/MembershipRecords').then(m => ({ default: m.MembershipRecords })));
+const AdminInbox = React.lazy(() => import('./pages/AdminInbox').then(m => ({ default: m.AdminInbox })));
 const Login = React.lazy(() => import('./pages/Login').then(m => ({ default: m.Login })));
 const Dashboard = React.lazy(() => import('./pages/Dashboard').then(m => ({ default: m.Dashboard })));
 const ChapterManagement = React.lazy(() => import('./pages/ChapterManagement').then(m => ({ default: m.ChapterManagement })));
@@ -144,6 +145,11 @@ const ProtectedLayout = () => {
     return () => { current = false; };
   }, [ownerId, token, scope, isAdmin, isAdminPath]);
 
+  useEffect(() => {
+    document.body.classList.add('e4n-app');
+    return () => document.body.classList.remove('e4n-app');
+  }, []);
+
   const access = isAdmin ? 'allowed' : result?.scope === scope ? result.access : 'loading';
   const retry = () => setRevision(value => value + 1);
   if (!user) return <Navigate to="/auth/login" replace />;
@@ -161,12 +167,14 @@ const ProtectedLayout = () => {
   }
 
   return (
-    <>
+    <div className="e4n-app">
       <Navigation showMemberActivities={access === 'allowed'} />
-      <div className="flex-1">
-        <Outlet context={{ access, retry }} />
+      <div className="min-w-0 flex-1 md:py-3 md:pl-[264px] md:pr-3">
+        <div className="e4n-panel md:min-h-[calc(100vh-1.5rem)] md:rounded-[26px]">
+          <Outlet context={{ access, retry }} />
+        </div>
       </div>
-    </>
+    </div>
   );
 };
 
@@ -346,6 +354,7 @@ function App() {
               <Route path="/admin" element={<AdminDashboard />} />
               <Route path="/admin/blogs" element={<AdminBlogs />} />
               <Route path="/admin/blogs/:id" element={<AdminBlogEditor />} />
+              <Route path="/admin/inbox" element={<AdminInbox />} />
               <Route path="/admin/members" element={<AdminMembers />} />
               <Route path="/admin/members/new" element={<CreateMember />} />
               <Route path="/admin/members/:id" element={<MemberProfile />} />

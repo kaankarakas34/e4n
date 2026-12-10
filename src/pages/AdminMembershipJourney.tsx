@@ -1,3 +1,4 @@
+import { PageHeader } from '../shared/Panel';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MembershipDegreeReview } from '../components/MembershipDegreeReview';
 import { MembershipIntroRequestQueue } from '../components/MembershipIntroRequestQueue';
@@ -19,12 +20,12 @@ export function AdminMembershipJourney() {
   if (user?.role !== 'ADMIN') return <p className="p-6" role="alert">Bu alan yalnızca admin içindir.</p>;
 
   return <main className="mx-auto max-w-6xl space-y-5 px-4 py-8 sm:px-6">
-    <h1 className="text-3xl font-bold text-gray-900">Üyelik Süreci</h1>
+    <PageHeader eyebrow="Yönetim / Üyelik" title="Üyelik Süreci" />
     <nav aria-label="Üyelik aşamaları" className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
       {sections.map(item => <Link key={item.id} to={item.id === 'intake' ? path : path + '?section=' + item.id}
         aria-current={section === item.id ? 'page' : undefined}
-        className={section === item.id ? 'rounded-md bg-indigo-700 px-3 py-2 text-sm font-semibold text-white'
-          : 'rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50'}>
+        className={section === item.id ? 'rounded-md bg-e4n-red px-3 py-2 text-sm font-semibold text-white'
+          : 'rounded-md border border-e4n-border bg-e4n-surface px-3 py-2 text-sm font-semibold text-e4n-muted hover:text-e4n-white'}>
         {item.label}
       </Link>)}
     </nav>

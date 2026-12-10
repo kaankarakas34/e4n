@@ -198,13 +198,13 @@ export function AdminGroupDetail() {
                     Yönetime Dön
                 </Button>
 
-                <div className="flex items-center justify-between mb-8">
-                    <div>
-                        <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
-                            {<Layers className="h-8 w-8 text-red-600" />}
+                <div className="mb-8 flex flex-col gap-4 border-b border-e4n-border pb-6 sm:flex-row sm:items-end sm:justify-between">
+                    <div className="min-w-0">
+                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-e4n-muted">Yönetim / Grup</p>
+                        <h1 className="mt-2 break-words font-display text-3xl font-black tracking-[-0.045em] text-e4n-white sm:text-5xl">
                             {data.name}
                         </h1>
-                        <div className="flex items-center mt-2 space-x-3 text-sm">
+                        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                             <span className="text-gray-500">ID: {data.id}</span>
                             <span className="text-gray-300">•</span>
                             <span className={`px-2 py-0.5 rounded-full ${data.status === 'ACTIVE' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>

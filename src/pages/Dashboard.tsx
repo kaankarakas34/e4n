@@ -1,3 +1,4 @@
+import { PageHeader, StatTile, StatGrid } from '../shared/Panel';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, type MembershipOfferState, type MembershipOrientation } from '../api/api';
@@ -219,29 +220,19 @@ function MemberDashboard({ membershipPilot, orientation }: { membershipPilot: bo
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white shadow-sm border-b">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center py-6">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">
-                Hoş Geldiniz, {user.name}
-              </h1>
-              <p className="text-sm text-gray-500">
-                {user.profession} {user.role ? `• ${String(user.role).replace(/_/g, ' ')}` : ''}
-              </p>
-            </div>
-            <div className="flex items-center space-x-4">
-              <div className="text-right">
-                <p className="text-sm text-gray-500">Grup bilgileri</p>
-                <p className="text-sm font-medium"><a href="#my-groups" className="text-indigo-700 underline">Gruplarım ve toplantılarım</a></p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <PageHeader eyebrow="Üye paneli / Genel bakış" title={<>Hoş Geldiniz, {user.name}</>}
+          description={<>{user.profession} {user.role ? `• ${String(user.role).replace(/_/g, ' ')}` : ''}</>}
+          actions={<a href="#my-groups" className="inline-flex min-h-11 items-center rounded-md border border-e4n-border px-4 text-sm font-semibold text-e4n-white hover:bg-e4n-elevated">Gruplarım ve toplantılarım</a>} />
+
+        {isSubscribed && (
+          <StatGrid className="mb-6">
+            <StatTile label="Bu Ayki Yönlendirmeler" value={performance?.breakdown?.referrals || 0} symbol="05-referral" />
+            <StatTile label="Birebir Görüşmeler" value={performance?.breakdown?.one_to_ones || 0} symbol="02-connection" />
+            <StatTile label="Getirilen Ziyaretçiler" value={performance?.breakdown?.visitors || 0} symbol="08-opportunity" />
+          </StatGrid>
+        )}
+
         {orientation && <div className="mb-6 grid gap-4 lg:grid-cols-[2fr_1fr]">
           <MembershipDegree degreeId={orientation.degree} groupName={orientation.groupName}
             trainingContribution={orientation.trainingContribution} badges={orientation.badges}
@@ -617,45 +608,6 @@ function MemberDashboard({ membershipPilot, orientation }: { membershipPilot: bo
             <div id="my-groups"><GroupMembersWidget /></div>
             {isSubscribed ? (
               <>
-                {/* Stats Cards */}
-                <div className="grid grid-cols-1 gap-4">
-                  <Card>
-                    <CardContent className="p-4">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="text-sm text-gray-500">Bu Ayki Yönlendirmeler</p>
-                          <p className="text-2xl font-bold text-gray-900">{performance?.breakdown?.referrals || 0}</p>
-                        </div>
-                        <Users className="h-8 w-8 text-purple-600" />
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  <Card>
-                    <CardContent className="p-4">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="text-sm text-gray-500">Birebir Görüşmeler</p>
-                          <p className="text-2xl font-bold text-gray-900">{performance?.breakdown?.one_to_ones || 0}</p>
-                        </div>
-                        <TrendingUp className="h-8 w-8 text-green-600" />
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  <Card>
-                    <CardContent className="p-4">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="text-sm text-gray-500">Getirilen Ziyaretçiler</p>
-                          <p className="text-2xl font-bold text-gray-900">{performance?.breakdown?.visitors || 0}</p>
-                        </div>
-                        <Calendar className="h-8 w-8 text-blue-600" />
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
-
                 {/* Performance Tips */}
                 <Card>
                   <CardHeader>

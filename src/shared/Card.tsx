@@ -17,7 +17,7 @@ const Card = React.forwardRef<HTMLDivElement, CardProps>(
       <div
         ref={ref}
         className={cn(
-          'rounded-lg p-6',
+          'e4n-card rounded-lg p-6',
           variants[variant],
           className
         )}

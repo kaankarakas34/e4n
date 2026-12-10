@@ -1,23 +1,31 @@
-import { ClubBenefitsSection } from '../components/PublicClubSections';
-import { companyRequirement, professionRule, professionExample, memberEffort, meetingSupport, scoringActivities, absenceRule, paymentGate, noGuarantee } from '../data/clubContent';
-import { useState, useEffect } from 'react';
+import { companyRequirement, professionRule, professionExample, memberEffort, meetingSupport, scoringActivities, absenceRule, paymentGate, noGuarantee, clubBenefits, joinSteps } from '../data/clubContent';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { SEO } from '../components/SEO';
-import { Button } from '../shared/Button';
 import { api } from '../api/api';
-import {
-  ArrowRight,
-  Users,
-  Calendar,
-  MessageCircle,
-  Repeat,
-  ShieldCheck,
-  Play,
-  ChevronDown,
-  FileText
-} from 'lucide-react';
-import processMeeting from '../assets/seo/process-meeting.webp';
-import bizKimizNetwork from '../assets/seo/biz_kimiz_network.webp';
+import { Decor, IntroVideo, SeatTable, Shuffler } from '../components/LandingParts';
+import { still } from '../shared/motion';
+import gsap from 'gsap';
+import { useGSAP } from '@gsap/react';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { SplitText } from 'gsap/SplitText';
+import { ArrowRight, ArrowUpRight, Calendar, Plus, Users } from 'lucide-react';
+
+gsap.registerPlugin(useGSAP, ScrollTrigger, SplitText);
+
+const wrap = 'mx-auto w-full max-w-[1200px] px-5 sm:px-8';
+const h2 = 'split font-black leading-[0.98] tracking-[-0.045em] text-[clamp(34px,5.4vw,68px)]';
+const primary = 'inline-flex min-h-[52px] items-center gap-2 rounded-full bg-[#D00000] px-7 text-[15px] font-semibold text-white transition-transform hover:-translate-y-0.5 active:translate-y-0';
+const ghost = 'inline-flex min-h-[52px] items-center gap-2 rounded-full border border-[#3F3F46] px-7 text-[15px] font-semibold hover:border-white';
+const textLink = 'mt-6 inline-flex min-h-11 items-center gap-2 font-semibold underline decoration-[#D00000] decoration-2 underline-offset-4';
+
+const WAYS = [
+  { title: 'Açık loncalar', text: 'Sektörünüze veya ilgilendiğiniz iş alanına göre WhatsApp topluluklarına katılın. Gelişmeleri takip edin, bilgi paylaşın ve yeni profesyonellerle tanışın.', tag: 'Loncaları keşfedin', path: '/topluluklarimiz', icon: '09-collaboration' },
+  { title: 'Açık etkinlikler', text: 'Networking buluşmaları, eğitimler ve konuşmacı oturumlarıyla E4N çevresini tanıyın. Her etkinliğin katılım ve bilet koşullarını kendi sayfasından inceleyin.', tag: 'Etkinliklere bakın', path: '/etkinlikler', icon: '08-opportunity' },
+  { title: 'Kapalı gruplar', text: '35 kişilik yapı içinde düzenli olarak bir araya gelin. Grup kabulü; üyelik durumunuz, hizmet uyumu, kontenjan ve başkan görüşmesiyle değerlendirilir.', tag: 'Grupları inceleyin', path: '/kapali-gruplar', icon: '07-community' },
+];
+const BENEFIT_ICONS = ['07-community', '06-continuity', '09-collaboration', '02-connection', '04-intersection', '01-network', '10-trust', '11-pathway'];
+const ROLES = ['Şirket sahipleri', 'Kurucu ortaklar', 'Üst düzey yöneticiler', 'C-Level liderler', 'İş geliştirme karar vericileri', 'Nitelikli iş ortaklığı arayanlar'];
 
 interface EventItem {
   id: string;
@@ -33,7 +41,8 @@ interface EventItem {
 export function LandingPage() {
   const navigate = useNavigate();
   const [showFloater, setShowFloater] = useState(false);
-  const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const root = useRef<HTMLDivElement>(null);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [eventsLoading, setEventsLoading] = useState(true);
 
@@ -59,6 +68,29 @@ export function LandingPage() {
       })
       .catch(() => setEventsLoading(false));
   }, []);
+
+  useGSAP(() => {
+    if (still()) return;
+    // Başlıklar ekrana girince kelime kelime yükselir.
+    gsap.utils.toArray<HTMLElement>('.split').forEach((el) => {
+      SplitText.create(el, { type: 'words', mask: 'words', wordsClass: 'w', autoSplit: true,
+        onSplit: (split) => gsap.from(split.words, { yPercent: 115, duration: 0.9, ease: 'power4.out', stagger: 0.06, scrollTrigger: { trigger: el, start: 'top 88%' } }) });
+    });
+    gsap.fromTo('.ring-pulse', { scale: 1, opacity: 0.8 }, { scale: 1.9, opacity: 0, duration: 2, repeat: -1, ease: 'power1.out', stagger: 1 });
+    // Arka plan sembolleri kaydırdıkça hafifçe süzülür.
+    gsap.utils.toArray<HTMLElement>('.decor').forEach((el) => {
+      const drift = Number(el.dataset.drift);
+      if (drift) gsap.fromTo(el, { y: drift }, { y: -drift, ease: 'none', scrollTrigger: { trigger: el.parentElement, start: 'top bottom', end: 'bottom top', scrub: true } });
+    });
+    // Üyelik yolu kaydırdıkça dolar.
+    gsap.fromTo('.road', { scaleY: 0 }, { scaleY: 1, ease: 'none', scrollTrigger: { trigger: '.steps', start: 'top 70%', end: 'bottom 70%', scrub: true } });
+    gsap.utils.toArray<HTMLElement>('.step').forEach((el) => {
+      ScrollTrigger.create({ trigger: el, start: 'top 70%', toggleClass: { targets: el, className: 'lit' } });
+    });
+  }, { scope: root });
+
+  // Etkinlikler sonradan gelince sayfa boyu değişir; kaydırma noktaları yeniden hesaplanır.
+  useEffect(() => { ScrollTrigger.refresh(); }, [eventsLoading]);
 
   const toggleFaq = (index: number) => {
     setOpenFaq(openFaq === index ? null : index);
@@ -88,7 +120,7 @@ export function LandingPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-white font-sans text-slate-900 selection:bg-red-500 selection:text-white">
+    <div ref={root} className="overflow-x-clip bg-[#050505] font-[Inter] text-[#F5F5F5] selection:bg-[#D00000] selection:text-white">
       <SEO
         title="Event4Network | 35 Kişilik Gruplarla İş Ağınızı Geliştirin"
         description="E4N'nin açık loncalarını, 35 kişilik kapalı gruplarını ve dört ayda bir yenilenen networking modelini keşfedin. Üyelik ve grup başvurusunu öğrenin."
@@ -96,711 +128,198 @@ export function LandingPage() {
         ogImage="https://www.event4network.com/biz_kimiz_network.png"
       />
 
-      {/* 1. Hero Alanı */}
-      <section className="relative pt-32 pb-20 lg:pt-40 lg:pb-28 bg-slate-950 text-white overflow-hidden">
-        <div className="absolute inset-0 z-0 pointer-events-none">
-          <div className="absolute -top-40 -right-40 w-[600px] h-[600px] rounded-full bg-red-900/20 blur-[130px] animate-pulse"></div>
-          <div className="absolute top-1/2 -left-40 w-[500px] h-[500px] rounded-full bg-red-800/15 blur-[110px]"></div>
-        </div>
+      <style>{`.step .node{background:#050505;border-color:#F5F5F5;transition:.3s}.step.lit .node{background:#E31B23;border-color:#E31B23;box-shadow:0 0 0 7px rgba(227,27,35,.2)}html{scroll-behavior:smooth}section[id]{scroll-margin-top:96px}.w-mask{padding-bottom:.16em;margin-bottom:-.16em}`}</style>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <div className="lg:grid lg:grid-cols-12 lg:gap-16 items-center">
-            {/* Left Content */}
-            <div className="lg:col-span-7 text-left mb-12 lg:mb-0">
-              <div className="flex flex-wrap items-center gap-2 mb-6">
-                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-red-500/10 text-red-400 font-semibold text-xs tracking-wider uppercase border border-red-500/20 backdrop-blur-sm">
-                  <span>İş insanları için networking kulübü</span>
-                </div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-bold text-xs border border-emerald-500/30">
-                  <span>Kulübü ziyaretçi olarak tanıyın</span>
-                </div>
-              </div>
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.1] mb-6">
-                İşinizi anlayan bir çevreyle <br />
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-red-500 via-orange-400 to-red-600">
-                  daha güçlü bağlantılar
-                </span> kurun.
-              </h1>
-              <p className="text-base sm:text-lg text-slate-300 mb-8 leading-relaxed max-w-2xl font-normal">
-                Event4Network; şirket sahiplerini, kurucu ortakları ve üst düzey yöneticileri açık topluluklarda, etkinliklerde ve 35 kişilik kapalı gruplarda buluşturur. Düzenli görüşmelerle birbirinizin işini tanır, uygun bağlantılar ve iş birlikleri için ortak bir zemin oluşturursunuz.
-              </p>
-              <div className="flex flex-col sm:flex-row gap-4 mb-10">
-                <Button
-                  size="lg"
-                  variant="primary"
-                  onClick={() => navigate('/uyelik')}
-                  className="text-base font-bold px-8 h-14 bg-red-600 hover:bg-red-500 shadow-xl shadow-red-900/30 transform hover:-translate-y-0.5 transition-all w-full sm:w-auto"
-                >
-                  Üyeliği İncele
-                </Button>
-                <Button
-                  size="lg"
-                  variant="outline"
-                  onClick={() => navigate('/nasil-calisir')}
-                  className="text-base font-semibold px-8 h-14 bg-white/5 border border-white/20 text-white hover:bg-white hover:text-slate-900 transform hover:-translate-y-0.5 transition-all w-full sm:w-auto"
-                >
-                  Nasıl Çalışır?
-                </Button>
-              </div>
-
-              {/* Bilgi Şeridi */}
-              <div className="pt-6 border-t border-white/10 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs sm:text-sm text-slate-300 font-medium">
-                <div className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                  <span className="text-emerald-300 font-semibold">Ziyaretçi katılımı</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-400"></span>
-                  <span>35 kişilik kapalı gruplar</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-orange-400"></span>
-                  <span>Her meslekten bir kişi</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-400"></span>
-                  <span>4 ayda bir grup yenilenmesi</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Media */}
-            <div className="lg:col-span-5 relative">
-              <div className="absolute -inset-4 bg-gradient-to-r from-red-600 to-orange-500 rounded-3xl blur-2xl opacity-15"></div>
-              <div className="relative rounded-3xl overflow-hidden border border-white/15 shadow-2xl backdrop-blur-sm bg-white/5 p-2">
-                <img
-                  src={processMeeting}
-                  width={1024}
-                  height={1024}
-                  decoding="async"
-                  alt="Event4Network Seçici İş Ağı Buluşması"
-                  className="rounded-2xl object-cover w-full h-[320px] sm:h-[400px]"
-                />
-              </div>
-            </div>
+      <section className={`${wrap} relative isolate grid items-center gap-12 pb-14 pt-32 lg:min-h-[100svh] lg:grid-cols-[1.05fr_1fr] lg:pb-10 lg:pt-28`}>
+        <div>
+          <h1 className="split font-black leading-[0.94] tracking-[-0.055em] text-[clamp(44px,7vw,92px)]">Networking <span className="block text-[#E31B23]">Kulübü</span></h1>
+          <p className="mt-6 max-w-md text-lg text-[#A1A1AA]">İş insanlarını bir araya getiren, kalıcı iş ilişkilerinin kurulduğu seçici bir iş ve networking kulübü.</p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <a href="#ziyaret" className={primary}>Ziyaretçi olarak gelin<ArrowRight aria-hidden="true" className="h-4 w-4" /></a>
+            <a href="#yollar" className={ghost}>Katılım yolları</a>
           </div>
         </div>
+        <SeatTable />
+        <Decor src="b01-hero-right" className="-right-16 top-16 w-[300px] opacity-70 lg:-right-[11vw] lg:top-10 lg:w-[700px]" drift={24} />
+        <Decor src="b03-corner-frame" className="-left-8 -bottom-6 w-[220px] opacity-70 lg:-left-[11vw] lg:-bottom-16 lg:w-[400px]" drift={18} />
+        <Decor src="b06-network-hub" className="-left-16 bottom-16 w-[520px] opacity-[0.12] lg:left-auto lg:right-[-8vw] lg:top-[16%] lg:w-[820px]" drift={0} />
+        <Decor src="07-community-red" className="right-5 top-28 w-12 opacity-80 lg:bottom-10 lg:left-[40%] lg:right-auto lg:top-auto lg:w-16" drift={60} />
       </section>
 
-      {/* E4N tanıtımı — hero sonrası ikinci bölüm */}
-      <section aria-labelledby="e4n-intro-title" className="bg-white py-16 sm:py-20 lg:py-24 border-b border-slate-100">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid lg:grid-cols-2 gap-10 lg:gap-16 items-center">
-            <div className="min-w-0 max-w-xl">
-              <div aria-hidden="true" className="w-12 h-1 bg-red-600 rounded-full mb-6" />
-              <h2 id="e4n-intro-title" className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-slate-900 mb-5">
-                E4N nedir?
-              </h2>
-              <p className="text-xl sm:text-2xl font-semibold leading-snug tracking-tight text-slate-900 mb-5">
-                Tanışarak başlayan, güvenle büyüyen bir iş çevresi.
-              </p>
-              <p className="text-base sm:text-lg leading-relaxed text-slate-600 mb-6">
-                Event4Network, iş insanlarını birbirlerinin işini tanımak, deneyim paylaşmak ve iş birliği geliştirmek için bir araya getiren bir networking kulübüdür.
-              </p>
-              <p className="text-base leading-relaxed text-slate-600 mb-7">
-                Düzenli grup toplantıları ve birebir görüşmelerle ilişkilerinize zaman ayırır, birbiriniz için doğru bağlantıları keşfedersiniz. Bu videoda E4N’yi yakından tanıyın.
-              </p>
-              <Link
-                to="/e4n-nedir"
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-bold text-red-700 hover:text-red-800 underline underline-offset-4 decoration-red-200 hover:decoration-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-4 motion-safe:transition-colors"
-              >
-                E4N’yi keşfedin <ArrowRight aria-hidden="true" className="w-4 h-4" />
-              </Link>
-            </div>
-
-            <figure className="min-w-0 rounded-3xl bg-slate-950 p-2 sm:p-3 shadow-xl shadow-slate-900/10">
-              <div className="flex items-center gap-2.5 px-3 py-3 sm:px-4 sm:py-4 text-white">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-600">
-                  <Play aria-hidden="true" className="w-3.5 h-3.5" />
-                </span>
-                <span className="text-sm font-semibold">E4N’yi yakından tanıyın</span>
-              </div>
-              <div className="aspect-video overflow-hidden rounded-2xl bg-black">
-                <iframe
-                  width="560"
-                  height="315"
-                  src="https://www.youtube.com/embed/YxytUnNFJJE?si=xI7Ry51AajJOkLwo"
-                  title="Event4Network (E4N) tanıtım videosu"
-                  loading="lazy"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  allowFullScreen
-                  className="block h-full w-full border-0"
-                />
-              </div>
-              <figcaption className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 pt-2 pb-1 sm:px-4 text-xs text-slate-300">
-                <span>Event4Network tanıtım videosu</span>
-                <a
-                  href="https://www.youtube.com/watch?v=YxytUnNFJJE"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="E4N tanıtım videosunu YouTube’da aç (yeni sekme)"
-                  className="inline-flex min-h-11 items-center rounded-md font-medium text-white underline underline-offset-4 decoration-slate-600 hover:decoration-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 motion-safe:transition-colors"
-                >
-                  YouTube’da aç
-                </a>
-              </figcaption>
-            </figure>
-          </div>
-        </div>
+      <section className={`${wrap} relative isolate py-24`}>
+        <Decor src="g04-four-way" className="-right-12 top-4 w-[180px] opacity-60 lg:right-0 lg:top-0 lg:w-[380px]" />
+        <Decor src="b09-bottom-routes" className="-bottom-4 -left-24 w-[640px] opacity-80 lg:-bottom-14 lg:-left-[6vw] lg:w-[1320px]" drift={14} />
+        <h2 className={h2}>Event4Network nedir?</h2>
+        <p className="mt-4 max-w-2xl text-[clamp(18px,2.2vw,26px)] font-medium text-[#A1A1AA]">Tanışarak başlayan, güvenle büyüyen bir iş çevresi.</p>
+        <IntroVideo />
+        <p className="mt-6 max-w-2xl text-[#A1A1AA]">Event4Network, iş insanlarını birbirlerinin işini tanımak, deneyim paylaşmak ve iş birliği geliştirmek için bir araya getiren bir networking kulübüdür.</p>
+        <Link to="/e4n-nedir" className={textLink}>E4N’yi keşfedin<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
       </section>
 
-      {/* Tek ekosistem, farklı katılım yolları */}
-      <section className="py-20 lg:py-28 bg-slate-50 border-b border-slate-200/70">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-16">
-            <span className="text-xs font-bold text-red-600 uppercase tracking-widest block mb-2">
-              KATILIM MODELLERİ
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight mb-4">
-              Tek ekosistem, farklı katılım yolları
-            </h2>
-            <p className="text-slate-600 text-base sm:text-lg leading-relaxed">
-              E4N'yi tanımak, bir etkinliğe katılmak ve düzenli bir grubun parçası olmak farklı adımlardır. Hedefinize göre uygun yerden başlayabilirsiniz.
-            </p>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-8">
-            {/* Açık Loncalar */}
-            <div className="bg-white rounded-3xl p-8 border border-slate-200/80 shadow-sm hover:shadow-lg transition-all duration-300 flex flex-col justify-between">
-              <div>
-                <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-6">
-                  <MessageCircle className="w-6 h-6" />
-                </div>
-                <div className="inline-block px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 text-xs font-bold uppercase mb-3">
-                  Açık Topluluk
-                </div>
-                <h3 className="text-xl font-bold text-slate-900 mb-3">Açık loncalar</h3>
-                <p className="text-slate-600 text-sm leading-relaxed mb-6">
-                  Sektörünüze veya ilgilendiğiniz iş alanına göre WhatsApp topluluklarına katılın. Gelişmeleri takip edin, bilgi paylaşın ve yeni profesyonellerle tanışın.
-                </p>
-              </div>
-              <Button
-                variant="outline"
-                onClick={() => navigate('/topluluklarimiz')}
-                className="w-full justify-center text-sm font-semibold h-11 border-slate-300 text-slate-800 hover:bg-slate-50"
-              >
-                Loncaları Keşfet <ArrowRight className="w-4 h-4 ml-1.5" />
-              </Button>
-            </div>
-
-            {/* Açık Etkinlikler */}
-            <div className="bg-white rounded-3xl p-8 border border-slate-200/80 shadow-sm hover:shadow-lg transition-all duration-300 flex flex-col justify-between">
-              <div>
-                <div className="w-12 h-12 rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center mb-6">
-                  <Calendar className="w-6 h-6" />
-                </div>
-                <div className="inline-block px-2.5 py-1 rounded-md bg-orange-50 text-orange-700 text-xs font-bold uppercase mb-3">
-                  Takvim ve Buluşmalar
-                </div>
-                <h3 className="text-xl font-bold text-slate-900 mb-3">Açık etkinlikler</h3>
-                <p className="text-slate-600 text-sm leading-relaxed mb-6">
-                  Networking buluşmaları, eğitimler ve konuşmacı oturumlarıyla E4N çevresini tanıyın. Her etkinliğin katılım ve bilet koşullarını kendi sayfasından inceleyin.
-                </p>
-              </div>
-              <Button
-                variant="outline"
-                onClick={() => navigate('/etkinlikler')}
-                className="w-full justify-center text-sm font-semibold h-11 border-slate-300 text-slate-800 hover:bg-slate-50"
-              >
-                Etkinliklere Bak <ArrowRight className="w-4 h-4 ml-1.5" />
-              </Button>
-            </div>
-
-            {/* Kapalı Gruplar */}
-            <div className="bg-white rounded-3xl p-8 border-2 border-red-500/20 shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between relative overflow-hidden">
-              <div className="absolute top-0 right-0 bg-red-600 text-white text-[10px] font-bold uppercase px-3 py-1 rounded-bl-xl tracking-wider">
-                Seçici Yapı
-              </div>
-              <div>
-                <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mb-6">
-                  <Users className="w-6 h-6" />
-                </div>
-                <div className="inline-block px-2.5 py-1 rounded-md bg-red-50 text-red-700 text-xs font-bold uppercase mb-3">
-                  35 Kişilik Çevre
-                </div>
-                <h3 className="text-xl font-bold text-slate-900 mb-3">Kapalı gruplar</h3>
-                <p className="text-slate-600 text-sm leading-relaxed mb-6">
-                  35 kişilik yapı içinde düzenli olarak bir araya gelin. Grup kabulü; üyelik durumunuz, hizmet uyumu, kontenjan ve başkan görüşmesiyle değerlendirilir.
-                </p>
-              </div>
-              <Button
-                variant="primary"
-                onClick={() => navigate('/kapali-gruplar')}
-                className="w-full justify-center text-sm font-bold h-11 bg-red-600 hover:bg-red-500 shadow-md shadow-red-200"
-              >
-                Kapalı Grupları İncele <ArrowRight className="w-4 h-4 ml-1.5" />
-              </Button>
-            </div>
-          </div>
-
-          <div className="mt-10 text-center">
-            <p className="text-xs sm:text-sm font-semibold text-slate-600 inline-flex items-center gap-2 bg-white px-4 py-2 rounded-full border border-slate-200 shadow-sm">
-              <ShieldCheck className="w-4 h-4 text-red-600" />
-              <span>Lonca katılımı, E4N aboneliği ve kapalı grup kabulü ayrı süreçlerdir.</span>
-            </p>
-          </div>
+      <section id="ziyaret" className={`${wrap} relative isolate grid gap-12 py-24 lg:grid-cols-[1fr_1.1fr]`}>
+        <div className="lg:sticky lg:top-32 lg:self-start">
+          <p className="mb-3 text-sm font-bold text-[#E31B23]">Gelin, ilk önce ziyaretçi olun!</p>
+          <h2 className={h2}>Önce gelin, görün. Sonra karar verin.</h2>
+          <p className="mt-5 max-w-sm text-[#A1A1AA]">Ödeme, ziyaret ve grup onayından sonra gelir.</p>
+          <Link to="/nasil-calisir" className={textLink}>Nasıl çalıştığını inceleyin<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+          <img src="/brand/g07-referral-arrow.svg" alt="" aria-hidden="true" loading="lazy" className="mt-8 hidden w-[340px] lg:block" />
         </div>
+        <Decor src="11-pathway-red" className="-right-6 top-16 w-28 opacity-30 lg:hidden" />
+        <ol className="steps relative">
+          <span aria-hidden="true" className="absolute bottom-10 left-[10px] top-3 w-0.5 bg-[#292929]" />
+          <span aria-hidden="true" className="road absolute bottom-10 left-[10px] top-3 w-0.5 origin-top bg-[#F5F5F5]" />
+          {joinSteps.map((step, i) => (
+            <li key={step.title} className="step relative pb-14 pl-14 last:pb-0">
+              <span aria-hidden="true" className="node absolute left-0 top-1.5 h-[22px] w-[22px] rounded-full border-2" />
+              <p className="text-sm font-semibold text-[#E31B23]">{i + 1}. adım</p>
+              <h3 className="mt-1 text-2xl font-extrabold tracking-[-0.03em]">{step.title}</h3>
+              <p className="mt-2 max-w-md text-[#A1A1AA]">{i === 0 ? 'Kendi şirketinizle ya da yetkili temsilcisi olarak katılırsınız.' : step.text}</p>
+            </li>
+          ))}
+        </ol>
       </section>
 
-      {/* 2.5. Gelin, İlk Önce Ziyaretçi Olun! */}
-      <section className="py-20 lg:py-24 bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 text-white relative overflow-hidden border-y border-red-900/30">
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute top-0 right-1/4 w-96 h-96 rounded-full bg-emerald-600/10 blur-[100px]"></div>
-          <div className="absolute bottom-0 left-1/4 w-96 h-96 rounded-full bg-red-600/10 blur-[100px]"></div>
-        </div>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <div className="max-w-3xl mx-auto text-center mb-14">
-            <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 font-bold text-xs uppercase tracking-wider border border-emerald-500/20 mb-4">
-              ZİYARETÇİ DENEYİMİ
-            </span>
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight mb-5">
-              Gelin, ilk önce <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-300">ziyaretçi olun!</span>
-            </h2>
-            <p className="text-slate-300 text-base sm:text-lg leading-relaxed">
-              E4N'nin disiplinli iş birliği ortamını, her grubun kendi toplantı düzenini ve 35 kişilik grup enerjisini doğrudan yerinde görün.
-              Hesabınızı oluşturup seçeceğiniz kapalı grupların toplantılarına{' '}
-              <strong className="text-white font-semibold">2 toplantıya kadar ziyaretçi</strong> olarak katılabilirsiniz.
-            </p>
-          </div>
-
-          {/* 3 Adımda Ziyaretçi Süreci */}
-          <div className="grid md:grid-cols-3 gap-6 mb-12">
-            <div className="bg-white/5 border border-white/10 rounded-2xl p-6 backdrop-blur-sm hover:border-emerald-500/40 transition-colors">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-black text-lg mb-4">
-                1
-              </div>
-              <h3 className="text-lg font-bold text-white mb-2">Üye Olun</h3>
-              <p className="text-slate-300 text-sm leading-relaxed">
-                {companyRequirement}
-              </p>
-            </div>
-
-            <div className="bg-white/5 border border-white/10 rounded-2xl p-6 backdrop-blur-sm hover:border-emerald-500/40 transition-colors">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-black text-lg mb-4">
-                2
-              </div>
-              <h3 className="text-lg font-bold text-white mb-2">Grubunuzu Seçin & Talep Gönderin</h3>
-              <p className="text-slate-300 text-sm leading-relaxed">
-                Paneldeki kapalı grupları inceleyin; uygun bir grup seçip "Ziyaretçi olmak istiyorum" butonuyla davetiye isteyin.
-              </p>
-            </div>
-
-            <div className="bg-white/5 border border-white/10 rounded-2xl p-6 backdrop-blur-sm hover:border-emerald-500/40 transition-colors">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-black text-lg mb-4">
-                3
-              </div>
-              <h3 className="text-lg font-bold text-white mb-2">Sistemi Görüp Karar Verin</h3>
-              <p className="text-slate-300 text-sm leading-relaxed">
-                Toplantılara ziyaretçi olarak katılıp üyelerle tanışın, iş sunumlarını izleyin. Grup onayının ardından kuralları kabul ederek üyeliğe geçebilirsiniz.
-              </p>
-            </div>
-          </div>
-
-          <div className="text-center flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Button
-              size="lg"
-              variant="primary"
-              onClick={() => navigate('/auth/register')}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-8 h-12 shadow-lg shadow-emerald-900/40 w-full sm:w-auto"
-            >
-              Hemen Üye Ol <ArrowRight className="w-4 h-4 ml-2" />
-            </Button>
-            <Button
-              size="lg"
-              variant="outline"
-              onClick={() => navigate('/kapali-gruplar')}
-              className="bg-white text-black hover:text-black hover:bg-slate-100 font-semibold px-8 h-12 w-full sm:w-auto"
-            >
-              Kapalı Grupları İncele
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      <ClubBenefitsSection />
-
-      {/* 3. Küçük gruplarda birbirinizin işini daha iyi tanıyın */}
-      <section className="py-20 lg:py-28 bg-white border-b border-slate-100">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid lg:grid-cols-12 gap-12 lg:gap-16 items-center">
-            <div className="lg:col-span-7">
-              <span className="text-xs font-bold text-red-600 uppercase tracking-widest block mb-2">
-                HİZMET DENGESİ VE DERİNLİK
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight mb-6">
-                Küçük gruplarda birbirinizin işini daha iyi tanıyın
-              </h2>
-              <div className="space-y-4 text-slate-700 text-base sm:text-lg leading-relaxed">
-                <p>
-                  İşinizi kime, hangi durumda ve nasıl önerebileceğini bilen bir çevre oluşturmak zaman ister. Kapalı gruplar bu zamanı düzenli görüşmelerle değerlendirmenizi sağlar.
-                </p>
-                <p>
-                  {memberEffort} {meetingSupport}
-                </p>
-                <p className="font-medium text-slate-900 bg-red-50/70 p-4 rounded-2xl border border-red-100 text-sm sm:text-base">
-                  {professionRule} {professionExample}
-                </p>
-              </div>
-              <div className="mt-8">
-                <Link
-                  to="/kapali-gruplar"
-                  className="inline-flex items-center gap-2 text-red-600 hover:text-red-700 font-bold text-sm group"
-                >
-                  <span>Grup yapısını ve kabul koşullarını öğrenin</span>
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                </Link>
-              </div>
-            </div>
-
-            <div className="lg:col-span-5 relative">
-              <div className="rounded-3xl overflow-hidden shadow-xl border border-slate-200/80 bg-white p-2">
-                <img
-                  src={bizKimizNetwork}
-                  width={1024}
-                  height={1024}
-                  decoding="async"
-                  loading="lazy"
-                  alt="E4N Hizmet Dengesi ve Küçük Gruplar"
-                  className="rounded-2xl object-cover w-full h-[320px] sm:h-[380px]"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. İlişkinizi derinleştirin, çevrenizi yenileyin (Shuffle) */}
-      <section className="py-20 lg:py-24 bg-slate-950 text-white relative overflow-hidden">
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute -top-40 right-0 w-[500px] h-[500px] rounded-full bg-red-900/15 blur-[120px]"></div>
-        </div>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <div className="max-w-3xl">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-500/10 text-red-400 font-semibold text-xs tracking-wider uppercase border border-red-500/20 mb-4">
-              <Repeat className="w-3.5 h-3.5" /> 4 AYDA BİR SHUFFLE
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight mb-6">
-              İlişkinizi derinleştirin, çevrenizi yenileyin
-            </h2>
-            <div className="space-y-4 text-slate-300 text-base sm:text-lg leading-relaxed mb-8">
-              <p>
-                Dört aylık dönem boyunca 35 kişilik grubunuzdaki üyeleri, yaptıkları işleri ve uzmanlıklarını tanırsınız. Bu tanışıklıklar, sonraki dönemlerde de derinleştirebileceğiniz iş ilişkilerinin temelini oluşturur.
-              </p>
-              <p>
-                Shuffle ile yeni bir gruba geçtiğinizde, tanıdığınız kişilerle ilişkilerinizi geliştirmeye devam edersiniz. Yeni grubunuzda ise farklı insanları, meslekleri ve konuları iş çevrenize katarsınız. Böylece kurduğunuz ilişkiler derinleşirken yeni bağlantılar için de alan açılır.
-              </p>
-            </div>
-            <Button
-              size="lg"
-              variant="primary"
-              onClick={() => navigate('/shuffle')}
-              className="text-sm font-bold px-7 h-12 bg-red-600 hover:bg-red-500 shadow-lg shadow-red-900/30"
-            >
-              Shuffle Nasıl İşler? <ArrowRight className="w-4 h-4 ml-2" />
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      {/* 5. İyi bir iş ağı, düzenli katkıyla gelişir (Katılım İlkeleri) */}
-      <section className="py-20 lg:py-24 bg-slate-50 border-b border-slate-200/70">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="max-w-3xl mx-auto text-center">
-            <span className="text-xs font-bold text-red-600 uppercase tracking-widest block mb-2">
-              DÜZENLİ ZAMAN VE KATILIM
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight mb-6">
-              İyi bir iş ağı, düzenli katkıyla gelişir
-            </h2>
-            <p className="text-slate-600 text-base sm:text-lg leading-relaxed mb-4">
-              {scoringActivities}
-            </p>
-            <p className="text-slate-600 text-base sm:text-lg leading-relaxed mb-8">
-              {absenceRule} Ayrıntılı kuralları ödeme öncesinde inceleyip kabul edersiniz.
-            </p>
-            <Link
-              to="/katilim-ilkeleri"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white border border-slate-300 text-slate-800 font-bold text-sm shadow-sm hover:border-red-500 hover:text-red-600 transition-colors"
-            >
-              <FileText className="w-4 h-4 text-red-600" />
-              <span>Katılım İlkelerini İncele</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* 6. E4N'ye nasıl katılırsınız? (4 Adım) */}
-      <section className="py-20 lg:py-28 bg-white border-b border-slate-100">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-16">
-            <span className="text-xs font-bold text-red-600 uppercase tracking-widest block mb-2">
-              SÜREÇ ADIMLARI
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight mb-4">
-              E4N'ye nasıl katılırsınız?
-            </h2>
-            <p className="text-slate-600 text-base">
-              Hesap açın, kulübü ziyaretçi olarak tanıyın; grup onayı ve kuralların kabulünden sonra ödeme adımına geçin.
-            </p>
-          </div>
-
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="bg-slate-50 border border-slate-200/80 rounded-3xl p-7 flex flex-col justify-between">
-              <div>
-                <span className="text-3xl font-black text-red-600/30 block mb-4">01</span>
-                <h3 className="text-lg font-bold text-slate-900 mb-2">Hesabınızı oluşturun</h3>
-                <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">
-                  {companyRequirement}
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-slate-50 border border-slate-200/80 rounded-3xl p-7 flex flex-col justify-between">
-              <div>
-                <span className="text-3xl font-black text-red-600/30 block mb-4">02</span>
-                <h3 className="text-lg font-bold text-slate-900 mb-2">Kulübü ziyaret edin</h3>
-                <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">
-                  Hesabınızdaki grup bilgilerini inceleyin ve ziyaret talebi gönderin. Her grubun kendi toplantı takvimi vardır; ilgili grubun gün ve saatini takip edin.
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-slate-50 border border-slate-200/80 rounded-3xl p-7 flex flex-col justify-between">
-              <div>
-                <span className="text-3xl font-black text-red-600/30 block mb-4">03</span>
-                <h3 className="text-lg font-bold text-slate-900 mb-2">Grup onayı alın</h3>
-                <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">
-                  Seçtiğiniz tek iş kolu ve kontenjan değerlendirilir. Başkan veya admin onayı olmadan ödeme yapamazsınız. Yer yoksa en fazla ziyaretçi olabilirsiniz.
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-slate-50 border border-slate-200/80 rounded-3xl p-7 flex flex-col justify-between">
-              <div>
-                <span className="text-3xl font-black text-red-600/30 block mb-4">04</span>
-                <h3 className="text-lg font-bold text-slate-900 mb-2">Kuralları kabul edip ödemenizi tamamlayın</h3>
-                <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">
-                  Kuralları inceleyip kabul ederek bunlara uyacağınızı taahhüt edin. Ardından açılan ödeme ekranında işleminizi tamamlayın.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-10 text-center">
-            <p className="text-xs sm:text-sm font-semibold text-slate-700 inline-block bg-slate-100 px-5 py-2.5 rounded-full">
-              Ziyaretçi deneyimi, başkan veya admin onayı ve kuralların kabulü, ödeme öncesinde tamamlanır.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* 7. Kimler için uygun? */}
-      <section className="py-20 lg:py-24 bg-slate-50 border-b border-slate-200/70">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-12">
-            <span className="text-xs font-bold text-red-600 uppercase tracking-widest block mb-2">
-              HEDEF KİTLE
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight mb-4">
-              Kimler için uygun?
-            </h2>
-            <p className="text-slate-600 text-base sm:text-lg leading-relaxed">
-              E4N; iş geliştirmeye zaman ayıran, uzmanlığını açıkça anlatabilen ve karşılıklı katkıya önem veren şirket sahipleri, kurucu ortaklar ve üst düzey yöneticiler için tasarlanır.
-            </p>
-            <p className="text-slate-600 text-sm mt-3">
-              Yeni müşterilere ulaşmak, tamamlayıcı hizmetlerle iş birliği kurmak, farklı sektörleri tanımak veya iş çevrenizi genişletmek istiyorsanız E4N'nin katılım seçeneklerini değerlendirebilirsiniz.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 max-w-5xl mx-auto">
-            {[
-              "Şirket Sahipleri",
-              "Kurucu Ortaklar",
-              "Üst Düzey Yöneticiler",
-              "C-Level Liderler",
-              "İş Geliştirme Karar Vericileri",
-              "Nitelikli İş Ortaklığı Arayanlar"
-            ].map((role, idx) => (
-              <div
-                key={idx}
-                className="bg-white border border-slate-200 rounded-2xl p-4 text-center font-bold text-xs sm:text-sm text-slate-900 shadow-sm flex items-center justify-center min-h-[72px]"
-              >
-                {role}
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 8. Etkinliklerde tanışın */}
-      <section className="py-20 lg:py-28 bg-white border-b border-slate-100">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-12">
-            <div>
-              <span className="text-xs font-bold text-red-600 uppercase tracking-widest block mb-2">
-                BULUŞMALAR VE ETKİNLİKLER
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight mb-3">
-                Etkinliklerde tanışın
-              </h2>
-              <p className="text-slate-600 text-base max-w-2xl">
-                Yaklaşan açık buluşmalarımızı ve eğitimlerimizi inceleyin. Konu, şehir, katılım biçimi ve bilet koşullarına göre size uygun etkinliği seçin.
-              </p>
-            </div>
-            <div className="mt-6 md:mt-0">
-              <Button
-                variant="outline"
-                onClick={() => navigate('/etkinlikler')}
-                className="text-sm font-bold border-slate-300 text-slate-800 hover:bg-slate-50"
-              >
-                Tüm Etkinlikler <ArrowRight className="w-4 h-4 ml-1.5" />
-              </Button>
-            </div>
-          </div>
-
-          {eventsLoading ? (
-            <div className="py-12 text-center text-slate-400">Etkinlikler yükleniyor...</div>
-          ) : events.length > 0 ? (
-            <div className="grid md:grid-cols-3 gap-6">
-              {events.map((ev) => (
-                <div
-                  key={ev.id}
-                  className="bg-slate-50 border border-slate-200/80 rounded-3xl p-6 flex flex-col justify-between hover:shadow-md transition-all"
-                >
-                  <div>
-                    <div className="flex items-center gap-2 text-xs text-red-600 font-bold mb-3">
-                      <Calendar className="w-4 h-4" />
-                      <span>{new Date(ev.start_at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
-                    </div>
-                    <h3 className="font-bold text-slate-900 text-lg mb-2">{ev.title}</h3>
-                    <p className="text-slate-600 text-xs leading-relaxed line-clamp-3 mb-6">
-                      {ev.summary || "Etkinlik detayları ve kayıt için inceleyin."}
-                    </p>
-                  </div>
-                  <div className="pt-4 border-t border-slate-200 flex justify-between items-center">
-                    <span className="text-xs text-slate-500 font-medium">
-                      {ev.is_online ? "Online Oturum" : ev.location || "Fiziksel Buluşma"}
+      <section id="yollar" className="relative isolate overflow-hidden py-24">
+        <Decor src="p02-referral-flow" className="-right-40 -top-10 w-[420px] opacity-30 lg:-right-32 lg:-top-24 lg:w-[620px]" drift={20} />
+        <div className={wrap}>
+          <h2 className={`${h2} max-w-2xl`}>Tek çevre, üç ayrı kapı.</h2>
+          <ul className="mt-12 border-t border-[#292929]">
+            {WAYS.map((way) => (
+              <li key={way.title} className="border-b border-[#292929]">
+                <Link to={way.path} className="group relative block overflow-hidden">
+                  <span aria-hidden="true" className="absolute inset-0 origin-bottom scale-y-0 bg-[#D00000] transition-transform duration-500 ease-out group-hover:scale-y-100 group-focus-visible:scale-y-100" />
+                  <span className="relative grid gap-3 px-2 py-9 md:grid-cols-[1.1fr_1.3fr_auto] md:items-center md:gap-8">
+                    <span role="heading" aria-level={3} className="flex items-center gap-4 text-[clamp(30px,4vw,52px)] font-black tracking-[-0.045em]">
+                      <img src={`/brand/${way.icon}-white.svg`} alt="" loading="lazy" className="h-10 w-10 flex-none lg:h-14 lg:w-14" />{way.title}
                     </span>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => navigate(`/event/${ev.id}`)}
-                      className="text-xs font-bold"
-                    >
-                      İncele
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="bg-slate-50 border border-slate-200 rounded-3xl p-10 text-center max-w-2xl mx-auto">
-              <Calendar className="w-10 h-10 text-slate-400 mx-auto mb-3" />
-              <p className="text-slate-700 font-medium text-sm sm:text-base leading-relaxed">
-                Yeni etkinlikler açıklandığında burada yer alacak. Duyuruları topluluk kanallarımızdan takip edebilirsiniz.
-              </p>
-            </div>
-          )}
+                    <span className="text-[#A1A1AA] group-hover:text-white">{way.text}</span>
+                    <span className="inline-flex items-center gap-2 text-sm font-semibold">{way.tag}<ArrowUpRight aria-hidden="true" className="h-5 w-5 transition-transform group-hover:-translate-y-1 group-hover:translate-x-1" /></span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-5 text-sm text-[#A1A1AA]">Lonca katılımı, E4N aboneliği ve kapalı grup kabulü ayrı süreçlerdir.</p>
         </div>
       </section>
 
-      {/* 9. İlk adımınızı seçin (CTA) */}
-      <section className="py-20 lg:py-28 bg-slate-950 text-white relative overflow-hidden text-center">
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute -top-40 left-1/2 -translate-x-1/2 w-[700px] h-[700px] rounded-full bg-red-900/20 blur-[130px]"></div>
-        </div>
-
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <span className="text-xs font-bold text-red-400 uppercase tracking-widest block mb-3">
-            BAŞLANGIÇ NOKTASI
-          </span>
-          <h2 className="text-3xl sm:text-5xl font-black text-white mb-6">
-            İlk adımınızı seçin
-          </h2>
-          <p className="text-base sm:text-lg text-slate-300 max-w-2xl mx-auto mb-10 leading-relaxed font-normal">
-            E4N'nin çalışma modelini inceleyerek üyelik yolculuğunuza başlayın veya açık topluluklarımızdan birine katılarak çevreyi tanıyın.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Button
-              size="lg"
-              variant="primary"
-              onClick={() => navigate('/auth/register')}
-              className="text-base font-bold px-10 h-14 bg-red-600 hover:bg-red-500 shadow-xl shadow-red-900/40"
-            >
-              Üye Ol
-            </Button>
-            <Button
-              size="lg"
-              variant="outline"
-              onClick={() => navigate('/topluluklarimiz')}
-              className="text-base font-semibold px-10 h-14 bg-white/10 border-white/20 text-white hover:bg-white hover:text-slate-900"
-            >
-              Topluluklara Katıl
-            </Button>
-          </div>
+      <section className={`${wrap} relative isolate grid gap-10 py-24 lg:grid-cols-2`}>
+        <Decor src="g05-opportunity-target" className="-right-16 top-0 w-[200px] opacity-30 lg:-right-24 lg:w-[380px]" />
+        <h2 className={h2}>Küçük gruplarda birbirinizin işini daha iyi tanıyın.</h2>
+        <div className="space-y-4 text-[#A1A1AA]">
+          <p>İşinizi kime, hangi durumda ve nasıl önerebileceğini bilen bir çevre oluşturmak zaman ister. Kapalı gruplar bu zamanı düzenli görüşmelerle değerlendirmenizi sağlar.</p>
+          <p>{memberEffort} {meetingSupport}</p>
+          <p className="rounded-2xl border border-[#D00000]/50 bg-[#0d0d0d] p-5 font-medium text-[#F5F5F5]">{professionRule} {professionExample}</p>
         </div>
       </section>
 
-      {/* 10. Ana sayfada kısa SSS */}
-      <section className="py-20 lg:py-24 bg-slate-50">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-12">
-            <span className="text-xs font-bold text-red-600 uppercase tracking-widest block mb-2">
-              MERAK EDİLENLER
-            </span>
-            <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-              Sıkça Sorulan Sorular
-            </h2>
-          </div>
+      <section className={`${wrap} relative isolate py-24`}>
+        <Decor src="g08-continuous-loop" className="-right-10 top-2 w-[170px] opacity-50 lg:right-6 lg:top-10 lg:w-[360px]" />
+        <Decor src="06-continuity-red" className="-left-6 bottom-0 w-24 opacity-40 lg:-left-20 lg:bottom-6 lg:w-40" drift={50} />
+        <h2 className={`${h2} max-w-3xl`}>Dört ayda bir yeni bir masa.</h2>
+        <p className="mb-10 mt-5 max-w-xl text-[#A1A1AA]">Grup dağılımı dört ayda bir yenilenir. Tanıdıklarınızla ilişkiniz sürer, yeni mesleklerle tanışırsınız.</p>
+        <Shuffler />
+        <Link to="/shuffle" className={textLink}>Shuffle nasıl işler?<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+      </section>
 
-          <div className="space-y-4 mb-10">
-            {faqItems.map((item, idx) => {
-              const isOpen = openFaq === idx;
-              return (
-                <div
-                  key={idx}
-                  className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden transition-colors"
-                >
-                  <button
-                    onClick={() => toggleFaq(idx)}
-                    className="w-full py-5 px-6 text-left flex justify-between items-center gap-4 font-bold text-slate-900 hover:text-red-600 transition-colors"
-                  >
-                    <span className="text-base sm:text-lg">{item.q}</span>
-                    <ChevronDown
-                      className={`w-5 h-5 text-slate-400 flex-shrink-0 transition-transform duration-300 ${
-                        isOpen ? 'rotate-180 text-red-600' : ''
-                      }`}
-                    />
-                  </button>
-                  {isOpen && (
-                    <div className="px-6 pb-6 text-slate-600 text-sm sm:text-base leading-relaxed border-t border-slate-100 pt-4">
-                      {item.a}
-                    </div>
-                  )}
+      <section className={`${wrap} relative isolate py-24`}>
+        <Decor src="g06-network-35" className="-right-10 top-4 w-[170px] opacity-40 lg:right-0 lg:w-[340px]" />
+        <h2 className={`${h2} max-w-2xl`}>Event4Network size ne sağlar?</h2>
+        <p className="mt-5 max-w-2xl text-[#A1A1AA]">{noGuarantee}</p>
+        <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {clubBenefits.map((benefit, i) => (
+            <li key={benefit.title} className="rounded-[24px] border border-[#292929] bg-[#0d0d0d] p-6 transition-all duration-300 hover:-translate-y-1.5 hover:border-[#D00000]">
+              <img src={`/brand/${BENEFIT_ICONS[i]}-red.svg`} alt="" loading="lazy" className="h-14 w-14" />
+              <h3 className="mt-5 text-lg font-extrabold tracking-[-0.02em]">{benefit.title}</h3>
+              <p className="mt-2 text-sm text-[#A1A1AA]">{benefit.text}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className={`${wrap} relative isolate grid gap-12 py-24 lg:grid-cols-2`}>
+        <Decor src="g03-interlocking-routes" className="-bottom-4 -right-12 w-[220px] opacity-50 lg:-right-24 lg:bottom-0 lg:w-[460px]" />
+        <div>
+          <h2 className={h2}>Kimler için uygun?</h2>
+          <p className="mt-5 max-w-lg text-[#A1A1AA]">E4N; iş geliştirmeye zaman ayıran, uzmanlığını açıkça anlatabilen ve karşılıklı katkıya önem veren şirket sahipleri, kurucu ortaklar ve üst düzey yöneticiler için tasarlanır.</p>
+          <ul className="mt-8 flex flex-wrap gap-3">{ROLES.map((role) => <li key={role} className="rounded-full border border-[#3F3F46] bg-[#050505] px-5 py-2.5 text-sm font-semibold">{role}</li>)}</ul>
+          <p className="mt-6 max-w-lg text-sm text-[#A1A1AA]">{companyRequirement}</p>
+        </div>
+        <div className="self-start rounded-[28px] border border-[#292929] bg-[#0d0d0d] p-8">
+          <img src="/brand/10-trust-red.svg" alt="" loading="lazy" className="h-16 w-16" />
+          <h2 className="mt-5 text-3xl font-black tracking-[-0.045em]">İyi bir iş ağı, düzenli katkıyla gelişir.</h2>
+          <p className="mt-4 text-[#A1A1AA]">{scoringActivities}</p>
+          <p className="mt-3 text-[#A1A1AA]">{absenceRule} Ayrıntılı kuralları ödeme öncesinde inceleyip kabul edersiniz.</p>
+          <Link to="/katilim-ilkeleri" className={textLink}>Katılım ilkelerini inceleyin<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+        </div>
+      </section>
+
+      <section className={`${wrap} py-24`}>
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <h2 className={h2}>Etkinliklerde tanışın.</h2>
+            <p className="mt-5 max-w-2xl text-[#A1A1AA]">Yaklaşan açık buluşmalarımızı ve eğitimlerimizi inceleyin. Konu, şehir, katılım biçimi ve bilet koşullarına göre size uygun etkinliği seçin.</p>
+          </div>
+          <Link to="/etkinlikler" className={ghost}>Tüm etkinlikler<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+        </div>
+        {eventsLoading ? (
+          <p className="mt-10 text-[#A1A1AA]">Etkinlikler yükleniyor...</p>
+        ) : events.length > 0 ? (
+          <ul className="mt-10 grid gap-4 md:grid-cols-3">
+            {events.map((ev) => (
+              <li key={ev.id} className="flex flex-col rounded-[24px] border border-[#292929] bg-[#0d0d0d] p-6">
+                <p className="flex items-center gap-2 text-sm font-bold text-[#E31B23]"><Calendar aria-hidden="true" className="h-4 w-4" />{new Date(ev.start_at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                <h3 className="mt-3 text-lg font-extrabold">{ev.title}</h3>
+                <p className="mt-2 line-clamp-3 text-sm text-[#A1A1AA]">{ev.summary || 'Etkinlik detayları ve kayıt için inceleyin.'}</p>
+                <div className="mt-auto flex items-center justify-between gap-3 pt-5">
+                  <span className="text-xs text-[#A1A1AA]">{ev.is_online ? 'Online Oturum' : ev.location || 'Fiziksel Buluşma'}</span>
+                  <button type="button" onClick={() => navigate(`/event/${ev.id}`)} className="min-h-11 rounded-full border border-[#3F3F46] px-5 text-sm font-semibold hover:border-white">İncele</button>
                 </div>
-              );
-            })}
-          </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-10 rounded-[24px] border border-[#292929] bg-[#0d0d0d] p-6 text-[#A1A1AA]">Yeni etkinlikler açıklandığında burada yer alacak. Duyuruları topluluk kanallarımızdan takip edebilirsiniz.</p>
+        )}
+      </section>
 
-          <div className="text-center">
-            <Link
-              to="/sikca-sorulan-sorular"
-              className="inline-flex items-center gap-2 text-sm font-bold text-red-600 hover:text-red-700 group"
-            >
-              <span>Tüm Soruları İnceleyin</span>
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-            </Link>
+      <section className={`${wrap} relative isolate grid gap-10 py-24 lg:grid-cols-[1fr_1.4fr]`}>
+        <div>
+          <h2 className={h2}>Aklınızdaki sorular.</h2>
+          <img src="/brand/g02-trust-junction.svg" alt="" aria-hidden="true" loading="lazy" className="mt-8 hidden w-[300px] lg:block" />
+        </div>
+        <div className="border-t border-[#292929]">
+          {faqItems.map((item, i) => (
+            <div key={item.q} className="border-b border-[#292929]">
+              <button type="button" aria-expanded={openFaq === i} onClick={() => toggleFaq(i)} className="flex min-h-[72px] w-full items-center justify-between gap-6 py-3 text-left text-lg font-semibold">
+                {item.q}<Plus aria-hidden="true" className={`h-5 w-5 flex-none text-[#E31B23] transition-transform duration-300 ${openFaq === i ? 'rotate-45' : ''}`} />
+              </button>
+              <div className={`grid transition-all duration-500 ${openFaq === i ? 'grid-rows-[1fr]' : 'invisible grid-rows-[0fr]'}`}>
+                <div className="overflow-hidden"><p className="max-w-2xl pb-6 text-[#A1A1AA]">{item.a}</p></div>
+              </div>
+            </div>
+          ))}
+          <Link to="/sikca-sorulan-sorular" className={textLink}>Tüm soruları inceleyin<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+        </div>
+      </section>
+
+      <section className={`${wrap} relative isolate pb-24`}>
+        <Decor src="g01-connection-corner" className="-left-8 -top-16 w-[130px] opacity-60 lg:-left-28 lg:-top-32 lg:w-[300px]" />
+        <div className="relative overflow-hidden rounded-[32px] bg-[#D00000] px-6 py-16 sm:px-14 sm:py-24">
+          <img src="/brand/hero.svg" alt="" aria-hidden="true" loading="lazy" className="pointer-events-none absolute right-0 top-0 hidden h-full w-auto opacity-40 brightness-0 invert md:block" />
+          <h2 className={`${h2} relative max-w-2xl`}>Mesleğinizin koltuğu boş mu? Gelin, görün.</h2>
+          <div className="relative mt-8 flex flex-wrap gap-3">
+            <Link to="/auth/register" className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-[#F5F5F5] px-7 text-[15px] font-semibold text-[#050505]">Üye olun<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+            <Link to="/uyelik" className="inline-flex min-h-[52px] items-center rounded-full border border-white px-7 text-[15px] font-semibold">Üyeliği inceleyin</Link>
           </div>
         </div>
       </section>
 
       {/* Floating CTA Button for Community */}
       <div
-        className={`fixed bottom-6 left-1/2 -translate-x-1/2 sm:left-8 sm:translate-x-0 z-40 transition-all duration-500 transform ${
+        className={`fixed bottom-6 left-5 sm:left-8 z-40 transition-all duration-500 transform ${
           showFloater ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto' : 'opacity-0 translate-y-10 scale-95 pointer-events-none'
-        } w-[calc(100%-2.5rem)] sm:w-auto max-w-sm sm:max-w-none`}
+        } w-[calc(100%-6.75rem)] sm:w-auto max-w-sm sm:max-w-none`}
       >
         <button
           onClick={() => navigate('/topluluklarimiz')}

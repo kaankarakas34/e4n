@@ -1,337 +1,177 @@
-import React, { useState } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Logo } from '../shared/Logo';
-import { Button } from '../shared/Button';
-import { Menu, X, ChevronDown } from 'lucide-react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { ArrowUpRight, ChevronDown, Menu, X } from 'lucide-react';
+import gsap from 'gsap';
+import { useGSAP } from '@gsap/react';
 import { useAuthStore } from '../stores/authStore';
+import { still } from '../shared/motion';
+import logo from '../assets/e4n-logo.png';
 
-export function PublicHeader() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [isOpen, setIsOpen] = useState(false);
-  const [dropdownNasilCalisir, setDropdownNasilCalisir] = useState(false);
-  const [dropdownTopluluklar, setDropdownTopluluklar] = useState(false);
-  const [mobileNasilCalisir, setMobileNasilCalisir] = useState(false);
-  const [mobileTopluluklar, setMobileTopluluklar] = useState(false);
+type SubItem = { name: string; path: string; icon: string };
+type Item = { name: string; path: string; children?: SubItem[] };
 
-  const { user } = useAuthStore();
+const MENU: Item[] = [
+  { name: 'Nasıl Çalışır?', path: '/nasil-calisir', children: [
+    { name: 'Nasıl Çalışır? (Genel)', path: '/nasil-calisir', icon: '11-pathway' },
+    { name: 'E4N Nedir?', path: '/e4n-nedir', icon: '01-network' },
+    { name: 'Kapalı Gruplar', path: '/kapali-gruplar', icon: '07-community' },
+    { name: 'Shuffle', path: '/shuffle', icon: '06-continuity' },
+    { name: 'Katılım İlkeleri', path: '/katilim-ilkeleri', icon: '10-trust' },
+  ] },
+  { name: 'Topluluklar', path: '/topluluklarimiz', children: [
+    { name: 'Topluluklar ve Loncalar', path: '/topluluklarimiz', icon: '09-collaboration' },
+    { name: 'İstanbul', path: '/networking/istanbul', icon: '04-intersection' },
+    { name: 'Ankara', path: '/networking/ankara', icon: '02-connection' },
+    { name: 'İzmir', path: '/networking/izmir', icon: '12-matching' },
+  ] },
+  { name: 'Etkinlikler', path: '/etkinlikler' },
+  { name: 'Üyelik', path: '/uyelik' },
+  { name: 'Rehber', path: '/is-agi-rehberi' },
+];
 
-  const nasilCalisirSubItems = [
-    { name: 'Nasıl Çalışır? (Genel)', path: '/nasil-calisir' },
-    { name: 'E4N Nedir?', path: '/e4n-nedir' },
-    { name: 'Kapalı Gruplar', path: '/kapali-gruplar' },
-    { name: 'Shuffle', path: '/shuffle' },
-    { name: 'Katılım İlkeleri', path: '/katilim-ilkeleri' },
-  ];
+const isActive = (item: Item, path: string) =>
+  path === item.path || !!item.children?.some((child) => child.path === path) || (item.path === '/is-agi-rehberi' && path.startsWith('/blog'));
 
-  const topluluklarSubItems = [
-    { name: 'Topluluklar ve Loncalar', path: '/topluluklarimiz' },
-    { name: 'İstanbul', path: '/networking/istanbul' },
-    { name: 'Ankara', path: '/networking/ankara' },
-    { name: 'İzmir', path: '/networking/izmir' },
-  ];
-
+/* Geniş açılır menü: her sayfanın yanında marka sembolü. */
+function Mega({ item, onPick }: { item: Item; onPick: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useGSAP(() => {
+    if (!still()) gsap.from(ref.current!.querySelectorAll('.mc'), { y: 18, opacity: 0, duration: 0.4, stagger: 0.05, ease: 'power3.out' });
+  }, { dependencies: [item.name] });
   return (
-    <header className="fixed w-full bg-white/90 backdrop-blur-md border-b border-gray-100 z-50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-20">
-          <Link to="/" className="flex-shrink-0 flex items-center gap-2 cursor-pointer">
-            <Logo className="h-10 w-auto" />
-          </Link>
-
-          {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center space-x-7">
-            {/* 1. Nasıl Çalışır? Dropdown */}
-            <div
-              className="relative"
-              onMouseEnter={() => setDropdownNasilCalisir(true)}
-              onMouseLeave={() => setDropdownNasilCalisir(false)}
-            >
-              <Link
-                to="/nasil-calisir"
-                className={`font-medium transition-colors inline-flex items-center gap-1.5 py-2 ${
-                  location.pathname.startsWith('/nasil-calisir') ||
-                  location.pathname === '/e4n-nedir' ||
-                  location.pathname === '/kapali-gruplar' ||
-                  location.pathname === '/shuffle' ||
-                  location.pathname === '/katilim-ilkeleri'
-                    ? 'text-red-650'
-                    : 'text-gray-700 hover:text-red-650'
-                }`}
-              >
-                <span>Nasıl Çalışır?</span>
-                <ChevronDown className="w-4 h-4 text-gray-400 group-hover:text-red-650" />
-              </Link>
-              {dropdownNasilCalisir && (
-                <div className="absolute left-0 top-full w-56 bg-white rounded-2xl shadow-xl border border-gray-100 py-2.5 z-50">
-                  {nasilCalisirSubItems.map((item) => (
-                    <Link
-                      key={item.path}
-                      to={item.path}
-                      className={`block px-4 py-2 text-sm font-medium transition-colors ${
-                        location.pathname === item.path
-                          ? 'bg-red-50 text-red-650 font-bold'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-red-650'
-                      }`}
-                    >
-                      {item.name}
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* 2. Topluluklar Dropdown */}
-            <div
-              className="relative"
-              onMouseEnter={() => setDropdownTopluluklar(true)}
-              onMouseLeave={() => setDropdownTopluluklar(false)}
-            >
-              <Link
-                to="/topluluklarimiz"
-                className={`font-medium transition-colors inline-flex items-center gap-1.5 py-2 ${
-                  location.pathname.startsWith('/topluluklarimiz') ||
-                  location.pathname.startsWith('/networking/')
-                    ? 'text-red-650'
-                    : 'text-gray-700 hover:text-red-650'
-                }`}
-              >
-                <span>Topluluklar</span>
-                <ChevronDown className="w-4 h-4 text-gray-400" />
-              </Link>
-              {dropdownTopluluklar && (
-                <div className="absolute left-0 top-full w-56 bg-white rounded-2xl shadow-xl border border-gray-100 py-2.5 z-50">
-                  {topluluklarSubItems.map((item) => (
-                    <Link
-                      key={item.path}
-                      to={item.path}
-                      className={`block px-4 py-2 text-sm font-medium transition-colors ${
-                        location.pathname === item.path
-                          ? 'bg-red-50 text-red-650 font-bold'
-                          : 'text-gray-700 hover:bg-gray-50 hover:text-red-650'
-                      }`}
-                    >
-                      {item.name}
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* 3. Etkinlikler */}
-            <Link
-              to="/etkinlikler"
-              className={`font-medium transition-colors ${
-                location.pathname === '/etkinlikler'
-                  ? 'text-red-650'
-                  : 'text-gray-700 hover:text-red-650'
-              }`}
-            >
-              Etkinlikler
+    <div ref={ref} className="relative hidden overflow-hidden rounded-[32px] border border-[#292929] bg-[#0b0b0b] shadow-[0_30px_60px_rgba(0,0,0,0.6)] lg:block">
+      <img src="/brand/b05-referral-flow.svg" alt="" aria-hidden="true" className="pointer-events-none absolute -right-10 bottom-0 w-[460px] opacity-40" />
+      <div className="relative mx-auto grid max-w-[1200px] grid-cols-[220px_1fr] gap-8 px-8 py-8">
+        <p className="mc text-3xl font-black tracking-[-0.045em] text-white">{item.name}</p>
+        <div className="grid grid-cols-3 gap-3">
+          {item.children!.map((child) => (
+            <Link key={child.path} to={child.path} onClick={onPick} className="mc flex min-h-[76px] items-center gap-4 rounded-2xl border border-[#292929] bg-[#111111] px-4 text-sm font-semibold text-white hover:border-[#D00000]">
+              <img src={`/brand/${child.icon}-red.svg`} alt="" className="h-10 w-10 flex-none" />{child.name}
             </Link>
-
-            {/* 4. Üyelik */}
-            <Link
-              to="/uyelik"
-              className={`font-medium transition-colors ${
-                location.pathname === '/uyelik'
-                  ? 'text-red-650'
-                  : 'text-gray-700 hover:text-red-650'
-              }`}
-            >
-              Üyelik
-            </Link>
-
-            {/* 5. Rehber */}
-            <Link
-              to="/is-agi-rehberi"
-              className={`font-medium transition-colors ${
-                location.pathname === '/is-agi-rehberi' || location.pathname.startsWith('/blog')
-                  ? 'text-red-650'
-                  : 'text-gray-700 hover:text-red-650'
-              }`}
-            >
-              Rehber
-            </Link>
-          </nav>
-
-          {/* Right Action Buttons */}
-          <div className="hidden md:flex items-center gap-3">
-            {user ? (
-              <Link to="/dashboard">
-                <Button
-                  variant="primary"
-                  className="shadow-md hover:shadow-lg shadow-red-200 font-bold"
-                >
-                  Panelim
-                </Button>
-              </Link>
-            ) : (
-              <>
-                <Link to="/auth/login">
-                  <Button
-                    variant="ghost"
-                    className="text-gray-700 hover:text-red-600 font-semibold"
-                  >
-                    Giriş Yap
-                  </Button>
-                </Link>
-                <Link to="/auth/register">
-                  <Button
-                    variant="primary"
-                    className="shadow-md hover:shadow-lg shadow-red-200 font-bold px-5 bg-red-600 hover:bg-red-500"
-                  >
-                    Üye Ol
-                  </Button>
-                </Link>
-              </>
-            )}
-          </div>
-
-          {/* Mobile menu trigger button */}
-          <div className="md:hidden flex items-center">
-            <button
-              aria-label={isOpen ? "Menüyü kapat" : "Menüyü aç"}
-              aria-expanded={isOpen}
-              onClick={() => setIsOpen(!isOpen)}
-              className="inline-flex items-center justify-center p-2 rounded-md text-gray-500 hover:text-gray-900 hover:bg-gray-100 focus:outline-none"
-            >
-              {isOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-            </button>
-          </div>
+          ))}
         </div>
       </div>
+    </div>
+  );
+}
 
-      {/* Mobile Menu */}
-      {isOpen && (
-        <div className="md:hidden bg-white border-b border-gray-100 px-4 pt-2 pb-6 space-y-2 max-h-[80vh] overflow-y-auto">
-          {/* Mobile: Nasıl Çalışır? */}
-          <div>
-            <div className="flex justify-between items-center px-3 py-2 text-base font-semibold text-gray-800">
-              <Link to="/nasil-calisir" onClick={() => setIsOpen(false)}>
-                Nasıl Çalışır?
-              </Link>
-              <button
-                type="button"
-                aria-label="Nasıl çalışır alt menüsü"
-                aria-expanded={mobileNasilCalisir}
-                onClick={() => setMobileNasilCalisir(!mobileNasilCalisir)}
-                className="p-1 text-gray-400"
-              >
-                <ChevronDown className={`w-4 h-4 transition-transform ${mobileNasilCalisir ? 'rotate-180' : ''}`} />
-              </button>
-            </div>
-            {mobileNasilCalisir && (
-              <div className="pl-6 space-y-1 py-1 bg-gray-50 rounded-xl">
-                {nasilCalisirSubItems.map((item) => (
-                  <Link
-                    key={item.path}
-                    to={item.path}
-                    onClick={() => setIsOpen(false)}
-                    className="block px-3 py-1.5 text-sm text-gray-600 hover:text-red-650"
-                  >
-                    {item.name}
-                  </Link>
-                ))}
+function MobileMenu({ signedIn, onPick }: { signedIn: boolean; onPick: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useGSAP(() => {
+    if (!still()) gsap.from(ref.current!.querySelectorAll('.mi'), { x: -30, opacity: 0, duration: 0.5, stagger: 0.06, ease: 'power3.out' });
+  });
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previous; };
+  }, []);
+  return (
+    <div ref={ref} className="pointer-events-auto absolute inset-x-0 top-full h-[100vh] overflow-y-auto overflow-x-hidden bg-[#050505] px-6 pb-[140px] pt-4 lg:hidden">
+      <img src="/brand/b06-network-hub.svg" alt="" aria-hidden="true" className="pointer-events-none absolute -right-24 bottom-0 w-[420px] opacity-30" />
+      <ul className="relative mx-auto max-w-xl">
+        {MENU.map((item) => (
+          <li key={item.path} className="mi border-b border-[#1c1c1c] py-2">
+            <Link to={item.path} onClick={onPick} className="flex min-h-12 items-center justify-between text-3xl font-black tracking-[-0.04em] text-[#F5F5F5]">
+              {item.name}<ArrowUpRight aria-hidden="true" className="h-6 w-6 flex-none text-[#E31B23]" />
+            </Link>
+            {item.children ? (
+              <div className="flex flex-wrap gap-x-5">
+                {item.children.slice(1).map((child) => <Link key={child.path} to={child.path} onClick={onPick} className="inline-flex min-h-11 items-center text-sm text-[#A1A1AA] hover:text-white">{child.name}</Link>)}
               </div>
-            )}
-          </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <div className="mi relative mx-auto mt-6 flex max-w-xl flex-wrap gap-3">
+        {signedIn ? (
+          <Link to="/dashboard" onClick={onPick} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full bg-[#D00000] px-6 text-sm font-bold text-white">Panelim</Link>
+        ) : (
+          <>
+            <Link to="/auth/register" onClick={onPick} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full bg-[#D00000] px-6 text-sm font-bold text-white">Üye Ol</Link>
+            <Link to="/auth/login" onClick={onPick} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full border border-[#3F3F46] px-6 text-sm font-semibold text-white">Giriş Yap</Link>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
 
-          {/* Mobile: Topluluklar */}
-          <div>
-            <div className="flex justify-between items-center px-3 py-2 text-base font-semibold text-gray-800">
-              <Link to="/topluluklarimiz" onClick={() => setIsOpen(false)}>
-                Topluluklar
-              </Link>
-              <button
-                type="button"
-                aria-label="Topluluklar alt menüsü"
-                aria-expanded={mobileTopluluklar}
-                onClick={() => setMobileTopluluklar(!mobileTopluluklar)}
-                className="p-1 text-gray-400"
-              >
-                <ChevronDown className={`w-4 h-4 transition-transform ${mobileTopluluklar ? 'rotate-180' : ''}`} />
-              </button>
-            </div>
-            {mobileTopluluklar && (
-              <div className="pl-6 space-y-1 py-1 bg-gray-50 rounded-xl">
-                {topluluklarSubItems.map((item) => (
-                  <Link
-                    key={item.path}
-                    to={item.path}
-                    onClick={() => setIsOpen(false)}
-                    className="block px-3 py-1.5 text-sm text-gray-600 hover:text-red-650"
-                  >
-                    {item.name}
-                  </Link>
-                ))}
+/* Yüzen kapsül üst menü: kırmızı hap menüler arasında kayar, sayfa kaydırılınca çubuk daralır. */
+export function PublicHeader() {
+  const { pathname } = useLocation();
+  const { user } = useAuthStore();
+  const [open, setOpen] = useState(false);
+  const [wide, setWide] = useState<Item | null>(null);
+  const [small, setSmall] = useState(false);
+  const pill = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const onScroll = () => setSmall(window.scrollY > 30);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const close = () => {
+    setWide(null);
+    if (pill.current) gsap.to(pill.current, { opacity: 0, duration: 0.25 });
+  };
+  useEffect(() => { close(); setOpen(false); }, [pathname]);
+
+  const show = (item: Item, element: HTMLElement) => {
+    setWide(item.children ? item : null);
+    const box = pill.current?.parentElement?.getBoundingClientRect();
+    if (!box) return;
+    const rect = element.getBoundingClientRect();
+    gsap.to(pill.current, { x: rect.left - box.left, width: rect.width, opacity: 1, duration: still() ? 0 : 0.4, ease: 'power3.out' });
+  };
+
+  return (
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-50 px-3 py-3 font-[Inter]">
+      <div
+        className={`pointer-events-auto mx-auto transition-all duration-500 ${small ? 'max-w-[1080px]' : 'max-w-[1200px]'}`}
+        onPointerLeave={close}
+        onKeyDown={(event) => event.key === 'Escape' && close()}
+        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) close(); }}
+      >
+        <div className={`flex items-center justify-between gap-3 rounded-full border border-[#292929] bg-[#111111]/95 pl-5 pr-2 shadow-[0_18px_50px_rgba(0,0,0,0.45)] transition-all duration-500 ${small ? 'h-[60px]' : 'h-[72px]'}`}>
+          <Link to="/" aria-label="Event4Network ana sayfa" className="flex flex-none items-center gap-2.5">
+            <img src={logo} alt="" className={small ? 'h-8 w-auto' : 'h-10 w-auto'} />
+            <span aria-hidden="true" className="text-[15px] font-extrabold leading-[0.95] tracking-[-0.04em] text-[#F5F5F5]">event4<br />network</span>
+          </Link>
+          <nav aria-label="Ana menü" className="relative hidden items-stretch lg:flex">
+            <span ref={pill} aria-hidden="true" className="absolute left-0 top-0 h-11 rounded-full bg-[#D00000] opacity-0" />
+            {MENU.map((item) => (
+              <div key={item.path} className="relative flex items-stretch whitespace-nowrap" onPointerEnter={(event: ReactPointerEvent<HTMLDivElement>) => show(item, event.currentTarget)}>
+                <Link
+                  to={item.path}
+                  onClick={close}
+                  onFocus={(event) => show(item, event.currentTarget.parentElement!)}
+                  aria-current={pathname === item.path ? 'page' : undefined}
+                  className={`relative z-10 inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-white xl:px-4 ${isActive(item, pathname) ? 'bg-white/10' : ''}`}
+                >
+                  {item.name}{item.children ? <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 opacity-60" /> : null}
+                </Link>
               </div>
-            )}
-          </div>
-
-          <Link
-            to="/etkinlikler"
-            onClick={() => setIsOpen(false)}
-            className="block px-3 py-2 rounded-md text-base font-semibold text-gray-800 hover:bg-gray-50 hover:text-red-650"
-          >
-            Etkinlikler
-          </Link>
-
-          <Link
-            to="/uyelik"
-            onClick={() => setIsOpen(false)}
-            className="block px-3 py-2 rounded-md text-base font-semibold text-gray-800 hover:bg-gray-50 hover:text-red-650"
-          >
-            Üyelik
-          </Link>
-
-          <Link
-            to="/is-agi-rehberi"
-            onClick={() => setIsOpen(false)}
-            className="block px-3 py-2 rounded-md text-base font-semibold text-gray-800 hover:bg-gray-50 hover:text-red-650"
-          >
-            Rehber
-          </Link>
-
-          <div className="pt-4 flex flex-col gap-2.5 border-t border-gray-100">
+            ))}
+          </nav>
+          <div className="hidden items-center gap-1 lg:flex">
             {user ? (
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setIsOpen(false);
-                  navigate('/dashboard');
-                }}
-                className="w-full justify-center shadow-md shadow-red-200 font-bold"
-              >
-                Panelim
-              </Button>
+              <Link to="/dashboard" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full bg-[#F5F5F5] px-5 text-sm font-bold text-[#050505]">Panelim</Link>
             ) : (
               <>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setIsOpen(false);
-                    navigate('/auth/login');
-                  }}
-                  className="w-full justify-center font-semibold"
-                >
-                  Giriş Yap
-                </Button>
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    setIsOpen(false);
-                    navigate('/auth/register');
-                  }}
-                  className="w-full justify-center shadow-md shadow-red-200 font-bold bg-red-600 hover:bg-red-500"
-                >
-                  Üye Ol
-                </Button>
+                <Link to="/auth/login" className="inline-flex min-h-11 items-center whitespace-nowrap px-3 text-sm font-semibold text-[#F5F5F5] hover:text-[#E31B23]">Giriş Yap</Link>
+                <Link to="/auth/register" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full bg-[#F5F5F5] px-5 text-sm font-bold text-[#050505]">Üye Ol</Link>
               </>
             )}
           </div>
+          <button type="button" aria-expanded={open} aria-label={open ? 'Menüyü kapat' : 'Menüyü aç'} onClick={() => setOpen(!open)} className="inline-flex min-h-11 min-w-11 items-center justify-center text-[#F5F5F5] lg:hidden">
+            {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+          </button>
         </div>
-      )}
+        {wide ? <div className="pt-2"><Mega item={wide} onPick={close} /></div> : null}
+      </div>
+      {open ? <MobileMenu signedIn={!!user} onPick={() => setOpen(false)} /> : null}
     </header>
   );
 }

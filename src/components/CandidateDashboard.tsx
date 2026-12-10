@@ -1,3 +1,4 @@
+import { Marquee, Reveal } from '../shared/motion';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import { api, type MembershipOfferState } from '../api/api';
@@ -148,8 +149,9 @@ export function CandidateDashboard({ name, state, onRefresh }: {
     <header className="relative overflow-hidden py-2">
       <img src="/brand/hero.svg" alt="" aria-hidden="true" className="pointer-events-none absolute right-0 top-0 hidden h-full w-auto md:block" />
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-e4n-muted">Üye alanı / Başlangıç</p>
-      <h1 className="mt-3 max-w-xl font-display text-4xl font-black leading-[0.95] tracking-[-0.05em] sm:text-5xl">Hoş geldin, {name}.</h1>
+      <h1 className="mt-3 max-w-xl font-display text-4xl font-black leading-[0.95] tracking-[-0.05em] sm:text-5xl"><Reveal play={name}>{`Hoş geldin, ${name}.`}</Reveal></h1>
     </header>
+    <Marquee items={['35 kişilik kapalı grup', 'Her meslekten tek temsilci', 'Haftalık toplantı']} />
     <section className={'rounded-lg border bg-e4n-surface px-5 py-6 sm:p-8 ' + (locked ? 'border-e4n-border border-l-4 border-l-e4n-red' : 'border-e4n-border')}
       aria-label="Üyelik durumunuz">
       <div className="flex flex-wrap items-start justify-between gap-4">

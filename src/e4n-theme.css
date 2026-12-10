@@ -765,3 +765,27 @@
 .e4n-app .e4n-panel .e4n-ink .bg-e4n-surface { background-color: #111111; }
 .e4n-app .e4n-panel .e4n-ink .hover\:bg-e4n-elevated:hover { background-color: #191919; }
 .e4n-app .e4n-panel .bg-e4n-red { background-color: #D00000; }
+
+/* Hareketler (bkz. shared/motion) */
+.e4n-wordbox { display: inline-block; overflow: hidden; vertical-align: bottom; padding: 0 0.06em 0.14em; margin: 0 -0.06em -0.14em; }
+.e4n-word { display: inline-block; }
+.e4n-app [data-fx~="fill"] {
+  --fx-r: 0px;
+  background-image: radial-gradient(circle at var(--fx-x, 50%) var(--fx-y, 50%), rgba(208, 0, 0, 0.9) var(--fx-r), transparent var(--fx-r));
+}
+.e4n-app [data-fx~="magnet"][data-fx~="fill"] {
+  background-image: radial-gradient(circle at var(--fx-x, 50%) var(--fx-y, 50%), rgba(255, 255, 255, 0.18) var(--fx-r), transparent var(--fx-r));
+}
+.e4n-app .e4n-spot:hover {
+  background-image: radial-gradient(220px circle at var(--fx-x, 50%) var(--fx-y, 50%), rgba(255, 255, 255, 0.09), transparent 70%);
+}
+.e4n-roll { display: block; height: 1.5em; line-height: 1.5; overflow: hidden; }
+.e4n-roll > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .e4n-roll > span { overflow: visible; text-shadow: 0 1.5em currentColor; transition: transform 0.35s cubic-bezier(0.7, 0, 0.2, 1); }
+  a:hover > .nav-label .e4n-roll > span { transform: translateY(-1.5em); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .e4n-toast { animation: e4n-toast 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+}
+@keyframes e4n-toast { from { opacity: 0; transform: translateY(14px) scale(0.92); } }

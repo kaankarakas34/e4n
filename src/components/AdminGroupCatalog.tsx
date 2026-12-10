@@ -1,4 +1,7 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
+import gsap from 'gsap';
+import {useGSAP} from '@gsap/react';
+import {CountUp,Loading,Reveal,Underline,still} from '../shared/motion';
 import {Link,useLocation} from 'react-router-dom';
 import {useAuthStore} from '../stores/authStore';
 import {adminGroupCatalogApi,filterGroupCatalog} from '../api/adminGroupCatalog';
@@ -12,6 +15,14 @@ export function AdminGroupCatalog({onCreate,refreshVersion}:{onCreate:()=>void;r
   const visitCandidate=location.state?.introVisit;
   const [data,setData]=useState<GroupCatalog|null>(null),[loadedFor,setLoadedFor]=useState(''),[error,setError]=useState(''),[refresh,setRefresh]=useState(0);
   const [search,setSearch]=useState(''),[status,setStatus]=useState('ALL');
+  const seats=useRef<HTMLDivElement>(null);
+  // Satırlar sırayla gelir, 35 koltuk tek tek yerine oturur.
+  const shownKey=loadedFor===context?filterGroupCatalog(data?.groups??[],search,status).map(g=>g.id).join():'';
+  useGSAP(()=>{
+    if(!shownKey||still()||!seats.current)return;
+    gsap.from(seats.current.querySelectorAll('article'),{opacity:0,y:18,duration:0.45,stagger:0.08,ease:'power3.out',clearProps:'all'});
+    seats.current.querySelectorAll('[role="img"]').forEach((row,index)=>gsap.from(row.children,{scale:0,duration:0.4,delay:index*0.08,stagger:0.018,ease:'back.out(2.5)',clearProps:'transform'}));
+  },{dependencies:[shownKey],revertOnUpdate:true});
   useEffect(()=>{let cancelled=false;setData(null);setLoadedFor('');setError('');setSearch('');setStatus('ALL');
     if(user?.role==='ADMIN'&&token)adminGroupCatalogApi.read(user.id).then(result=>{if(!cancelled){setData(result);setLoadedFor(context);}}).catch(()=>{if(!cancelled)setError('Grup kataloğu yüklenemedi. Tekrar deneyin.');});
     return()=>{cancelled=true;};
@@ -31,14 +42,14 @@ export function AdminGroupCatalog({onCreate,refreshVersion}:{onCreate:()=>void;r
     </div>}
     {visitOperations && <Link className="text-sm text-indigo-700 underline" to="/admin/membership-journey?section=visits">Üyelik Sürecine dön</Link>}
     <p className="text-sm text-gray-600">Sayılar mevcut hesaba bağlı üyelik kayıtlarını gösterir. Aktif kayıt, grup durumu ve kabul hakkı ayrı konulardır; dönem ayı veya yeni hak hesaplanmaz.</p>
-    {error?<div role="alert"><p>{error}</p><Button onClick={()=>setRefresh(n=>n+1)}>Grupları tekrar yükle</Button></div>:loadedFor!==context?<p role="status">Yükleniyor...</p>:<>
+    {error?<div role="alert"><p>{error}</p><Button onClick={()=>setRefresh(n=>n+1)}>Grupları tekrar yükle</Button></div>:loadedFor!==context?<Loading/>:<>
       <p>Okuma zamanı: {new Date(data!.asOf).toLocaleString('tr-TR')} · Toplam {groups.length} grup</p>
       <div className="grid sm:grid-cols-2 gap-3"><label>Grup ara<input aria-label="Grup ara" className="border rounded p-2 w-full" value={search} onChange={e=>setSearch(e.target.value)}/></label><label>Grup durumu<select aria-label="Grup durumu filtresi" className="border rounded p-2 w-full" value={status} onChange={e=>setStatus(e.target.value)}><option value="ALL">Tüm durumlar</option><option value="UNKNOWN">Durum bilinmiyor</option>{statuses.map(s=><option key={s} value={`VALUE:${s}`}>{directoryStatus(s)}</option>)}</select></label></div>
       <p>Filtrede {rows.length} grup</p>
       {/* Her grup 35 koltuk: siyah = dolu üye koltuğu, kırmızı = talep kaydı, çember = boş */}
-      {rows.length>0&&<div className="rounded-[20px] bg-e4n-white p-5 text-e4n-black sm:p-8">
-        <p className="font-display text-4xl font-black leading-[1.05] tracking-[-0.045em] sm:text-5xl">{rows.reduce((n,g)=>n+g.capacity.available_seats,0)} boş koltuk.</p>
-        <p className="mt-2 text-base">Her grupta 35 kişi, her meslekten tek temsilci.</p>
+      {rows.length>0&&<div ref={seats} className="rounded-[20px] bg-e4n-white p-5 text-e4n-black sm:p-8">
+        <p className="font-display text-4xl font-black leading-[1.05] tracking-[-0.045em] sm:text-5xl"><CountUp value={rows.reduce((n,g)=>n+g.capacity.available_seats,0)}/> boş koltuk.</p>
+        <p className="mt-2 text-base"><Reveal blur>Her grupta 35 kişi,</Reveal> <Underline>her meslekten tek temsilci.</Underline></p>
         <div className="mt-7 border-t border-e4n-black">
         {rows.map(g=>{
         const full=Math.min(35,g.capacity.member_records),asked=Math.min(35-full,g.requested_records);
@@ -54,7 +65,7 @@ export function AdminGroupCatalog({onCreate,refreshVersion}:{onCreate:()=>void;r
               </Link>}
           </div>
           <p className="text-right xl:order-last">
-            <b className="block text-[44px] font-extrabold leading-none tracking-[-0.05em]">{g.capacity.member_records}</b>
+            <b className="block text-[44px] font-extrabold leading-none tracking-[-0.05em]"><CountUp value={g.capacity.member_records}/></b>
             <span className="text-sm">/ 35 dolu</span>
           </p>
           <div className="col-span-2 min-w-0 xl:col-span-1 xl:max-w-[290px]">

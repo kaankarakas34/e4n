@@ -1,4 +1,5 @@
 import { PageHeader, StatTile, StatGrid } from '../shared/Panel';
+import { Ring } from '../shared/motion';
 import { GroupMembershipPanel } from '../components/GroupMembershipPanel';
 import { GroupResponsibilities } from '../components/GroupResponsibilities';
 import { MembershipIntroPanel } from '../components/MembershipIntroTasks';
@@ -256,7 +257,7 @@ function GroupManagementOverview() {
     return (
         <div className="min-h-screen bg-gray-50">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                {attendanceNotice?.context === attendanceContext && <p role="status" className="mb-4">{attendanceNotice.text}</p>}
+                {attendanceNotice?.context === attendanceContext && <p role="status" className="e4n-toast mb-4">{attendanceNotice.text}</p>}
                 <PageHeader eyebrow="Grup yönetimi" title={selectedGroup.name}
                     description={<>Grup Başkanı: {user.name} • {selectedGroup.status === 'ACTIVE' ? 'Aktif Grup' : 'Pasif'}</>}
                     actions={<Button variant="quiet" onClick={()=>navigate('/membership-history')}>Grup Üyelik Geçmişim</Button>} />
@@ -296,6 +297,13 @@ function GroupManagementOverview() {
                 {/* CONTENT: OVERVIEW */}
                 {activeTab === 'OVERVIEW' && (
                     <div className="space-y-6">
+                        <div className="e4n-card flex flex-wrap items-center gap-6 bg-e4n-surface p-5">
+                            <Ring value={members.filter((m: any) => m.status === 'ACTIVE').length} max={35} />
+                            <div>
+                                <p className="font-display text-2xl font-black tracking-[-0.04em]">Grup doluluğu</p>
+                                <p className="mt-1 text-sm text-e4n-muted">Aktif üye / 35 koltuk</p>
+                            </div>
+                        </div>
                         <StatGrid>
                             <StatTile label="Toplam Üye" value={members.filter((m: any) => m.status === 'ACTIVE').length} symbol="07-community" />
                             <StatTile label="Birebir Görüşmeler" value={stats.referralsThisMonth} hint="Bu ay" symbol="02-connection" />

@@ -136,7 +136,7 @@ export function Navigation({ showMemberActivities }: { showMemberActivities: boo
     + (isActive(href)
       ? 'font-semibold text-e4n-white before:absolute before:-left-3 before:inset-y-1 before:w-[5px] before:rounded-r-md before:bg-e4n-red [&>svg]:text-e4n-symbol'
       : 'text-e4n-muted hover:bg-e4n-elevated hover:text-e4n-white');
-  const label = (text: string) => <span className="nav-label min-w-0 truncate">{text}</span>;
+  const label = (text: string) => <span className="nav-label min-w-0"><span className="e4n-roll"><span>{text}</span></span></span>;
   const adminGroupsNav = (onClick?: () => void, rail = false) => isAdmin && adminMenu.map(group => {
     // Daraltılmış menüde bütün simgeler görünür; açık sayfanın grubu kapanmaz.
     const open = rail || !closed.includes(group.title) || group.items.some(item => isActive(item.to));
@@ -314,7 +314,7 @@ function NotificationBell({ up = false }: { up?: boolean }) {
       </button>
 
       {isOpen && (
-        <div className={'fixed inset-x-3 top-14 z-50 rounded-md bg-white py-1 text-gray-900 shadow-lg ring-1 ring-black ring-opacity-5 md:absolute md:inset-x-auto md:left-0 md:w-80 '
+        <div className={'e4n-toast fixed inset-x-3 top-14 z-50 rounded-md bg-white py-1 text-gray-900 shadow-lg ring-1 ring-black ring-opacity-5 md:absolute md:inset-x-auto md:left-0 md:w-80 '
           + (up ? 'md:bottom-full md:top-auto md:mb-2' : 'md:top-full md:mt-2')}>
           <div className="px-4 py-2 border-b border-gray-100 flex justify-between items-center">
             <span className="text-sm font-semibold text-gray-700">Bildirimler</span>

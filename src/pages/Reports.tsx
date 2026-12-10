@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {useAuthStore} from '../stores/authStore';
 import {personalReportsApi,PersonalReport,ReportRange,ReferralMetric} from '../api/personalReports';
 import {Card,CardContent,CardHeader,CardTitle} from '../shared/Card';
+import {CountUp} from '../shared/motion';
 import {Button} from '../shared/Button';
 import AdminReports from './AdminReports';
 
@@ -47,7 +48,7 @@ export function Reports(){
     {current?.error && <div role="alert"><p>{current.error}</p><Button onClick={()=>setRevision(v=>v+1)}>Raporu tekrar yükle</Button></div>}
     {data && <>
       <p>{labels[range]} · {new Date(data.period.start).toLocaleString('tr-TR')} – {new Date(data.period.end).toLocaleString('tr-TR')}</p>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">{cards.map(([title,value])=><Card key={title}><CardHeader><CardTitle>{title}</CardTitle></CardHeader><CardContent>{value}</CardContent></Card>)}</div>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">{cards.map(([title,value])=><Card key={title}><CardHeader><CardTitle>{title}</CardTitle></CardHeader><CardContent><CountUp value={value}/></CardContent></Card>)}</div>
       <p className="text-sm text-gray-600">Referanslar oluşturulma tarihine göre seçilir; sonuçları güncel durumlarını gösterir. İş hacmi yalnız başarılı referansların kayıtlı tutarıdır, tahsilat veya ödeme geliri değildir.</p>
       <p className="text-sm text-gray-600">Birebirler gerçekleşme, ziyaretçiler katılım, eğitimler tamamlanma tarihine göre sayılır. Görüşme talepleri tamamlanan görüşme sayılmaz. Güncel performans puanı seçilen dönemin ortalaması değildir.</p>
     </>}

@@ -47,10 +47,13 @@ export interface ButtonProps
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, isLoading, children, ...props }, ref) => {
     const Comp = asChild ? 'span' : 'button';
+    // İmleç hareketleri (bkz. shared/motion): ana düğme mıknatıs gibi, ikinciller imleçten dolar.
+    const fx = variant === 'brand' ? 'magnet fill' : variant === 'quiet' || variant === 'outline' ? 'fill' : undefined;
     return (
       <Comp
         className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
+        data-fx={fx}
         disabled={isLoading || props.disabled}
         {...props}
       >

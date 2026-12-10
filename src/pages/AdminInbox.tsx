@@ -1,4 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import gsap from 'gsap';
+import { useGSAP } from '@gsap/react';
+import { Flip } from 'gsap/Flip';
+import { CountUp, Loading, Reveal, still } from '../shared/motion';
 import { ArrowUpRight } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { age, stages, useAdminPipeline, type Job } from '../data/adminPipeline';
@@ -6,6 +10,8 @@ import { useAuthStore } from '../stores/authStore';
 import { Button } from '../shared/Button';
 
 const groups: Array<{ id: Job['stage']; label: string }> = [...stages, { id: 'support', label: 'Destek' }];
+
+gsap.registerPlugin(Flip);
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toLocaleUpperCase('tr')).join('');
 
@@ -19,6 +25,25 @@ export function AdminInbox() {
   const ordered = groups.flatMap(group => jobs.filter(job => job.stage === group.id));
   const mine = jobs.filter(job => job.mine).length;
   const select = (id: string) => setParams({ job: id }, { replace: true });
+  const list = useRef<HTMLDivElement>(null);
+  const detail = useRef<HTMLElement>(null);
+  const stageFrom = useRef<ReturnType<typeof Flip.getState>>();
+
+  useGSAP(() => {
+    if (loading || still() || !list.current) return;
+    gsap.from(list.current.querySelectorAll('button'), { opacity: 0, x: -16, duration: 0.4, stagger: 0.05, ease: 'power3.out', clearProps: 'all' });
+  }, { dependencies: [loading, jobs.length], revertOnUpdate: true });
+
+  // Seçim değişince ayrıntılar sırayla açılır, kırmızı aşama hapı yeni yerine kayar.
+  useGSAP(() => {
+    const panel = detail.current;
+    if (!panel) return;
+    const pill = panel.querySelector('[data-flip-id="stage"]');
+    if (still()) return;
+    gsap.from(panel.querySelectorAll('dl > div'), { opacity: 0, y: 12, duration: 0.4, stagger: 0.06, ease: 'power3.out', clearProps: 'all' });
+    if (pill && stageFrom.current) Flip.from(stageFrom.current, { targets: pill, duration: 0.55, ease: 'power3.inOut' });
+    stageFrom.current = pill ? Flip.getState(pill) : undefined;
+  }, { dependencies: [selected?.id] });
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -37,7 +62,7 @@ export function AdminInbox() {
   return (
     <main className="px-4 py-8 sm:px-6">
       <header>
-        <h1 className="font-display text-3xl font-black tracking-[-0.045em] sm:text-4xl">{loading ? 'Bekleyen işler' : `Bekleyen ${jobs.length}${more ? '+' : ''} iş`}</h1>
+        <h1 className="font-display text-3xl font-black tracking-[-0.045em] sm:text-4xl">{loading ? 'Bekleyen işler' : <>Bekleyen <CountUp value={jobs.length} />{more ? '+' : ''} iş</>}</h1>
         {!loading && <p className="mt-1 text-sm text-e4n-muted">{mine ? `${mine} tanesi sende` : 'Sende bekleyen yok'}</p>}
       </header>
       {failed.length > 0 && (
@@ -47,8 +72,8 @@ export function AdminInbox() {
         </div>
       )}
       <div className="mt-6 grid items-start gap-4 lg:grid-cols-[minmax(280px,360px)_1fr]">
-        <div className="e4n-card min-w-0 bg-e4n-surface p-4">
-          {loading && <p role="status" className="p-2 text-sm text-e4n-muted">Yükleniyor…</p>}
+        <div ref={list} className="e4n-card min-w-0 bg-e4n-surface p-4">
+          {loading && <Loading label="Yükleniyor…" />}
           {!loading && !jobs.length && <p className="p-2 text-sm text-e4n-muted">Bekleyen iş yok.</p>}
           {groups.map(group => {
             const rows = jobs.filter(job => job.stage === group.id);
@@ -77,19 +102,20 @@ export function AdminInbox() {
         </div>
 
         {selected && (
-          <article className="e4n-card min-w-0 bg-e4n-surface p-5 sm:p-7 lg:sticky lg:top-4" aria-live="polite">
+          <article ref={detail} className="e4n-card min-w-0 bg-e4n-surface p-5 sm:p-7 lg:sticky lg:top-4" aria-live="polite">
             <p className="text-sm text-e4n-muted">
               {groups.find(group => group.id === selected.stage)?.label}{selected.mine ? ' · sende bekliyor' : ''}
             </p>
-            <h2 className="mt-1 break-words font-display text-3xl font-extrabold leading-tight tracking-[-0.04em] sm:text-4xl">{selected.name}</h2>
+            <h2 className="mt-1 break-words font-display text-3xl font-extrabold leading-tight tracking-[-0.04em] sm:text-4xl"><Reveal play={selected.id}>{selected.name}</Reveal></h2>
             <p className="mt-1">{selected.note}</p>
             {selected.stage !== 'support' && (
               <ol aria-label="Üyelik aşaması" className="mt-5 flex flex-wrap gap-2">
                 {stages.map(stage => (
                   <li key={stage.id} aria-current={stage.id === selected.stage ? 'step' : undefined}
-                    className={'inline-flex h-9 items-center rounded-full px-3.5 text-xs font-medium '
-                      + (stage.id === selected.stage ? 'bg-e4n-red text-white' : 'bg-e4n-black text-e4n-muted')}>
-                    {stage.label}
+                    className={'relative inline-flex h-9 items-center rounded-full px-3.5 text-xs font-medium '
+                      + (stage.id === selected.stage ? 'text-white' : 'bg-e4n-black text-e4n-muted')}>
+                    {stage.id === selected.stage && <span data-flip-id="stage" aria-hidden="true" className="absolute inset-0 rounded-full bg-e4n-red" />}
+                    <span className="relative">{stage.label}</span>
                   </li>
                 ))}
               </ol>
@@ -102,7 +128,7 @@ export function AdminInbox() {
                 </div>
               ))}
             </dl>
-            <Link to={selected.href} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-e4n-red px-6 text-sm font-semibold text-white hover:bg-e4n-symbol">
+            <Link to={selected.href} data-fx="magnet fill" className="inline-flex min-h-12 items-center gap-2 rounded-full bg-e4n-red px-6 text-sm font-semibold text-white hover:bg-e4n-symbol">
               {selected.action}<ArrowUpRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </article>

@@ -1,3 +1,4 @@
+import { useMotionLayer } from './shared/motion';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, Link, useLocation, useOutletContext, useParams } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { api } from './api/api';
@@ -125,6 +126,7 @@ const MemberActivityLayout = () => {
 
 // Protected Routes Layout - With Sidebar
 const ProtectedLayout = () => {
+  useMotionLayer();
   const { user, token } = useAuthStore();
   const { pathname } = useLocation();
   const [revision, setRevision] = useState(0);

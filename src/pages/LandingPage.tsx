@@ -148,12 +148,16 @@ export function LandingPage() {
 
       <section className={`${wrap} relative isolate py-24`}>
         <Decor src="g04-four-way" className="-right-12 top-4 w-[180px] opacity-60 lg:right-0 lg:top-0 lg:w-[380px]" />
-        <Decor src="b09-bottom-routes" className="-bottom-4 -left-24 w-[640px] opacity-80 lg:-bottom-14 lg:-left-[6vw] lg:w-[1320px]" drift={14} />
         <h2 className={h2}>Event4Network nedir?</h2>
         <p className="mt-4 max-w-2xl text-[clamp(18px,2.2vw,26px)] font-medium text-[#A1A1AA]">Tanışarak başlayan, güvenle büyüyen bir iş çevresi.</p>
         <IntroVideo />
-        <p className="mt-6 max-w-2xl text-[#A1A1AA]">Event4Network, iş insanlarını birbirlerinin işini tanımak, deneyim paylaşmak ve iş birliği geliştirmek için bir araya getiren bir networking kulübüdür.</p>
-        <Link to="/e4n-nedir" className={textLink}>E4N’yi keşfedin<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+        <div className="mt-8 grid grid-cols-[1fr_auto] items-center gap-6 lg:gap-16">
+          <div>
+            <p className="max-w-2xl text-[#A1A1AA]">Event4Network, iş insanlarını birbirlerinin işini tanımak, deneyim paylaşmak ve iş birliği geliştirmek için bir araya getiren bir networking kulübüdür.</p>
+            <Link to="/e4n-nedir" className={textLink}>E4N’yi keşfedin<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+          </div>
+          <img src="/brand/g03-interlocking-routes.svg" alt="" aria-hidden="true" loading="lazy" width={240} height={240} className="h-auto w-[72px] sm:w-[160px] lg:w-[260px]" />
+        </div>
       </section>
 
       <section id="ziyaret" className={`${wrap} relative isolate grid gap-12 py-24 lg:grid-cols-[1fr_1.1fr]`}>

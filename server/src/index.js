@@ -64,6 +64,7 @@ import { installAdminReports } from './admin-reports.js';
 import { installBusinessProfile } from './business-profile.js';
 import { installPaymentProcessing, validRequestKey, paymentFingerprint, paymentReceipt } from './payment-processing.js';
 import { claimOfferPayment, installMembershipOffers } from './membership-offers.js';
+import { installKabumiBookingAdmin, installKabumiWebhook } from './kabumi-webhook.js';
 import { installMembershipIntroTasks } from './membership-intro-tasks.js';
 import { installMembershipOrientation } from './membership-orientation.js';
 import { installMembershipDegreeReview } from './membership-degree-review.js';
@@ -244,6 +245,7 @@ const sendEmail = async (to, subject, html, attachments = [], { messageId } = {}
 const authLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 20 });
 
 app.use(cors());
+installKabumiWebhook(app, { pool });
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(retiredGuildRequest);
@@ -2630,6 +2632,7 @@ app.post('/api/payment/pay', async (req, res) => {
 });
 
 installMembershipOffers(app, { pool, authenticateToken, membershipPrices, sendEmail });
+installKabumiBookingAdmin(app, { pool, authenticateToken });
 installMembershipIntroTasks(app, { pool, authenticateToken });
 installMembershipOrientation(app, { pool, authenticateToken });
 installMembershipDegreeReview(app, { pool, authenticateToken });

@@ -305,12 +305,18 @@ export type OrientationProgramAdmin = {
 };
 export type MembershipOfferState = { mode: 'legacy' } | {
   mode: 'offer'; offer: MembershipOffer | null; visitRight: MembershipVisitRight | null; offerClosed?: true; checkoutPaused?: true;
-  introRequest?: { requestedAt: string | null; localAppointment?: IntroAppointmentSlot };
+  introRequest?: { requestedAt: string | null; localAppointment?: IntroAppointmentSlot; kabumiAppointment?: KabumiIntroAppointment };
   blockedPayment?: MembershipPaymentSummary;
   pendingPayment?: PendingMembershipPayment;
   failedInvoiceId?: string;
 };
 type IntroAppointmentSlot = { startsAt: string; endsAt: string };
+export type KabumiIntroAppointment = IntroAppointmentSlot & { status: 'confirmed' | 'cancelled'; meetUrl: string | null };
+export type KabumiBooking = KabumiIntroAppointment & {
+  id: string; guestName: string; guestEmail: string; guestPhone: string; guestNote: string;
+  meetingType: string; hosts: Array<{ name: string; email: string }>; userId: string | null; crmId: string | null;
+};
+type KabumiBookingPage = { enabled: false } | { enabled: true; bookings: KabumiBooking[]; next: string | null };
 const introEmailStates = ['PENDING', 'SENDING', 'RETRY', 'SENT', 'UNKNOWN'] as const;
 export type IntroEmailDelivery = typeof introEmailStates[number];
 export type LocalIntroAppointment = IntroAppointmentSlot & {
@@ -324,6 +330,7 @@ type MembershipIntroQueueEntry = {
   id: string; name: string; email: string; phone?: string | null; requestedAt: string; localAppointment?: LocalIntroAppointment | null;
   appointmentStatus?: LocalIntroAppointmentStatus; appointmentGroupId?: string | null;
   lastCancellation?: IntroAppointmentCancellation | null;
+  kabumiAppointment?: KabumiIntroAppointment | null;
 };
 export type MembershipIntroQueue = { enabled: false } | {
   enabled: true; requests: MembershipIntroQueueEntry[]; next: string | null;
@@ -360,6 +367,7 @@ function validIntroQueueEntry(value: unknown): value is MembershipIntroQueueEntr
   return uuid(row.id) && typeof row.name === 'string' && typeof row.email === 'string' && validTimestamp(row.requestedAt)
     && (row.phone == null || typeof row.phone === 'string')
     && (row.localAppointment == null || validLocalIntroAppointment(row.localAppointment))
+    && (row.kabumiAppointment == null || validKabumiIntroAppointment(row.kabumiAppointment))
     && (row.appointmentGroupId == null || uuid(row.appointmentGroupId))
     && (row.lastCancellation == null || (validIntroAppointmentSlot(row.lastCancellation)
       && 'id' in row.lastCancellation && uuid(row.lastCancellation.id)
@@ -367,6 +375,14 @@ function validIntroQueueEntry(value: unknown): value is MembershipIntroQueueEntr
       && introEmailStates.some(state => state === (row.lastCancellation as IntroAppointmentCancellation).emailDelivery)))
     && (row.appointmentStatus === undefined || row.appointmentStatus === 'UNPLANNED'
       || row.appointmentStatus === 'HELD' || row.appointmentStatus === 'SCHEDULED');
+}
+function validKabumiIntroAppointment(value: unknown): value is KabumiIntroAppointment {
+  if (!validIntroAppointmentSlot(value)) return false;
+  const appointment = value as KabumiIntroAppointment;
+  return (appointment.status === 'confirmed' || appointment.status === 'cancelled')
+    && (appointment.meetUrl === null ||
+      (appointment.status === 'confirmed' && typeof appointment.meetUrl === 'string'
+        && /^https:\/\/meet\.google\.com\/[a-z-]+$/i.test(appointment.meetUrl)));
 }
 function validIntroAppointmentSlot(value: unknown): value is IntroAppointmentSlot {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -760,13 +776,18 @@ export const api = {
     if (data.offer === null) {
       const intro = data.introRequest;
       const localAppointment = intro?.localAppointment;
+      const kabumiAppointment = intro?.kabumiAppointment;
       if (localAppointment !== undefined && (!validTimestamp(intro.requestedAt) || !validIntroAppointmentSlot(localAppointment))) {
         throw new Error('Tanışma randevusu doğrulanamadı.');
+      }
+      if (kabumiAppointment !== undefined && (!validTimestamp(intro.requestedAt) || !validKabumiIntroAppointment(kabumiAppointment))) {
+        throw new Error('Kabumi randevusu doğrulanamadı.');
       }
       return { mode: 'offer', offer: null, visitRight, ...paymentState, ...checkoutState,
         ...(intro && (intro.requestedAt === null || validTimestamp(intro.requestedAt))
           ? { introRequest: { requestedAt: intro.requestedAt, ...(localAppointment
-            ? { localAppointment: { startsAt: localAppointment.startsAt, endsAt: localAppointment.endsAt } } : {}) } } : {}),
+            ? { localAppointment: { startsAt: localAppointment.startsAt, endsAt: localAppointment.endsAt } } : {}),
+            ...(kabumiAppointment ? { kabumiAppointment } : {}) } } : {}),
         ...(data.offerClosed === true ? { offerClosed: true } : {}) };
     }
     const offer = data.offer;
@@ -1699,6 +1720,9 @@ export const api = {
   },
   async getPublicVisitors() {
     return await request('/admin/public-visitors');
+  },
+  async getKabumiBookings(before?: string): Promise<KabumiBookingPage> {
+    return await request('/admin/kabumi/bookings' + (before ? '?before=' + encodeURIComponent(before) : ''));
   },
   async updatePublicVisitorStatus(id: string, status: string, groupId?: string, formData?: any) {
     return await request(`/admin/public-visitors/${id}/status`, { method: 'PUT', body: JSON.stringify({ status, group_id: groupId, form_data: formData }) });

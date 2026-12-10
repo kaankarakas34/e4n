@@ -1,5 +1,6 @@
 import { groupError, isUuid } from './group-capacity.js';
 import { getMembershipReferral, recordMembershipReferral, resolveReferrer } from './membership-referrals.js';
+import { kabumiAppointmentsEnabled } from './kabumi-webhook.js';
 
 export const candidateAccountFilter = `u.created_at >= $2 AND u.role='MEMBER'
   AND u.account_status IN ('ACTIVE','UNSUBSCRIBED','PENDING')`;
@@ -10,8 +11,18 @@ const awaitingVisit = `NOT EXISTS (
     SELECT 1 FROM membership_visit_rights r WHERE r.user_id=u.id
   )`;
 
+const kabumiAppointment = `,(SELECT jsonb_build_object(
+    'status',booking.status,'startsAt',booking.starts_at,'endsAt',booking.ends_at,
+    'meetUrl',CASE WHEN booking.status='confirmed' THEN booking.meet_url END)
+  FROM kabumi_bookings booking
+  WHERE request.id IS NOT NULL AND booking.is_intro AND booking.guest_email=lower(btrim(u.email))
+    AND (booking.user_id IS NULL OR booking.user_id=u.id)
+  ORDER BY (booking.status='confirmed' AND booking.ends_at>=now()) DESC,
+    booking.source_sent_at DESC,booking.kabumi_booking_id DESC LIMIT 1) AS "kabumiAppointment"`;
+
 export async function readIntroRequest(client, userId, cutover, { localAppointmentPilot = false } = {}) {
   const { rows: [result] } = await client.query(`SELECT request.requested_at AS "requestedAt"
+    ${kabumiAppointmentsEnabled() ? kabumiAppointment : ''}
     ${localAppointmentPilot ? `,CASE WHEN a.id IS NOT NULL THEN jsonb_build_object(
       'startsAt',a.starts_at,'endsAt',a.ends_at) END AS "localAppointment"` : ''}
     FROM users u LEFT JOIN membership_intro_requests request ON request.user_id=u.id
@@ -19,8 +30,8 @@ export async function readIntroRequest(client, userId, cutover, { localAppointme
       AND a.state='SCHEDULED'` : ''}
     WHERE u.id=$1 AND ${candidateAccountFilter} AND ${awaitingVisit}`, [userId, cutover]);
   if (!result) return null;
-  const { requestedAt, localAppointment } = result;
-  return { requestedAt, ...(localAppointment ? { localAppointment } : {}) };
+  const { requestedAt, localAppointment, kabumiAppointment: booking } = result;
+  return { requestedAt, ...(localAppointment ? { localAppointment } : {}), ...(booking ? { kabumiAppointment: booking } : {}) };
 }
 
 export async function saveIntroRequest(client, userId, cutover, ref) {
@@ -68,6 +79,7 @@ export async function listIntroRequests(pool, actorId, cutover, {
     WHERE request.id=$3::uuid AND EXISTS(SELECT 1 FROM permitted)${groupScope}
   ), pending AS (
     SELECT request.id, u.name, u.email, u.phone, request.requested_at AS "requestedAt"
+      ${kabumiAppointmentsEnabled() ? kabumiAppointment : ''}
       ${includeAppointment && appointmentEmail ? ',request.appointment_group_id AS "appointmentGroupId"' : ''}
       ${includeAppointment && appointmentEmail ? `,(SELECT jsonb_build_object(
         'id',old.id,'emailDelivery',CASE WHEN old.cancellation_email_delivery='SENDING'

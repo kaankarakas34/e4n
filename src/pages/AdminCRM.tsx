@@ -5,6 +5,7 @@ import { api } from '../api/api';
 import { Card, CardContent, CardHeader, CardTitle } from '../shared/Card';
 import { Button } from '../shared/Button';
 import { Badge } from '../shared/Badge';
+import { KabumiBookings } from '../components/KabumiBookings';
 import { 
   Shield, Kanban, List, Search, Filter, Calendar, Mail, 
   Phone, Briefcase, Eye, Trash2, CheckCircle, Clock, 
@@ -707,6 +708,8 @@ export function AdminCRM() {
             </Button>
           </div>
         </div>
+
+        <KabumiBookings />
 
         {/* CRM Core Category Navigation Tabs */}
         <div className="bg-white border border-slate-200/80 rounded-2xl p-1 flex shadow-sm flex-wrap gap-1 mb-8">

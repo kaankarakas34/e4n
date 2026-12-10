@@ -47,6 +47,18 @@ function nextStep({ offer, visitRight, offerClosed, introRequest, blockedPayment
     detail: 'Grup başkanı yeni bir teklif gönderirse üyelik ekranınızda görünecek.',
     action: 'Üyelik durumunu aç',
   };
+  if (!visitRight && introRequest?.kabumiAppointment) {
+    const appointment = introRequest.kabumiAppointment;
+    if (appointment.status === 'cancelled') return {
+      title: 'Tanışma randevunuz iptal edildi',
+      detail: 'Kabumi bağlantısından yeniden tarih seçebilirsiniz.',
+    };
+    return {
+      title: 'Tanışma randevunuz planlandı',
+      detail: visitDate.format(new Date(appointment.startsAt)) + ' – ' + visitDate.format(new Date(appointment.endsAt)) + ' · İstanbul saati',
+      meetUrl: appointment.meetUrl,
+    };
+  }
   if (!visitRight && introRequest?.localAppointment) {
     const { startsAt, endsAt } = introRequest.localAppointment;
     return {
@@ -126,6 +138,8 @@ export function CandidateDashboard({ name, state, onRefresh }: {
           {group && <p className="text-sm font-medium text-gray-600">{group}</p>}
           <h2 className="text-2xl font-bold text-gray-900">{step.title}</h2>
           <p className="text-gray-700">{step.detail}</p>
+          {step.meetUrl && <a className="inline-flex min-h-10 items-center font-semibold text-indigo-700 underline"
+            href={step.meetUrl} target="_blank" rel="noreferrer">Google Meet görüşmesine katıl</a>}
           {step.action && <Link className="inline-flex min-h-10 items-center font-semibold text-indigo-700 underline" to="/membership">
             {step.action}
           </Link>}

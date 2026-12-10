@@ -61,6 +61,7 @@ const membershipTrainingContributionSql=readFileSync(path.join(serverDir,'migrat
 const membershipIntroRequestsSql=readFileSync(path.join(serverDir,'migrations/0040_membership_intro_requests.sql'),'utf8');
 const membershipIntroAppointmentsSql=readFileSync(path.join(serverDir,'migrations/0050_membership_intro_appointments.sql'),'utf8');
 const membershipRecoverySql=readFileSync(path.join(serverDir,'migrations/0051_membership_visit_and_offer_recovery.sql'),'utf8');
+const kabumiBookingsSql = readFileSync(path.join(serverDir, 'migrations/0052_kabumi_bookings.sql'), 'utf8');
 const membershipHeadlessLmsCourseSql=readFileSync(path.join(serverDir,'migrations/0041_membership_headless_lms_course.sql'),'utf8');
 const membershipHeadlessLmsAssignmentsSql=readFileSync(path.join(serverDir,'migrations/0042_membership_headless_lms_assignments.sql'),'utf8');
 const membershipHeadlessLmsLessonCompletionsSql=readFileSync(path.join(serverDir,'migrations/0043_membership_headless_lms_lesson_completions.sql'),'utf8');
@@ -122,6 +123,7 @@ const versions = [
   { version: '0049_membership_headless_lms_course_revisions', checkoutPilot: true, checksum: checksum(membershipHeadlessLmsCourseRevisionsSql), apply: client => client.query(membershipHeadlessLmsCourseRevisionsSql) },
   { version: '0050_membership_intro_appointments', checkoutPilot: true, checksum: checksum(membershipIntroAppointmentsSql), apply: client => client.query(membershipIntroAppointmentsSql) },
   { version: '0051_membership_visit_and_offer_recovery', checkoutPilot: true, checksum: checksum(membershipRecoverySql), apply: client => client.query(membershipRecoverySql) },
+  { version: '0052_kabumi_bookings', checkoutPilot: true, checksum: checksum(kabumiBookingsSql), apply: client => client.query(kabumiBookingsSql) },
 ];
 
 // Captured twice from init.sql without demo seeds on isolated PostgreSQL 17.11.

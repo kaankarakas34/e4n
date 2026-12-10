@@ -9,6 +9,7 @@ const requiredTables = [
   'membership_visit_checks', 'membership_offers', 'membership_intro_tasks',
   'membership_intro_followups', 'membership_orientation_programs', 'membership_orientation_records',
   'membership_orientation_video_completions', 'membership_orientation_approvals', 'achievements', 'user_achievements',
+  'kabumi_bookings', 'kabumi_webhook_deliveries',
 ];
 const requiredColumns = [
   ['users', 'business_profile', 'jsonb'],
@@ -31,6 +32,7 @@ const requiredColumns = [
   ['membership_orientation_records', 'review_notified_at', 'timestamptz'],
   ['user_achievements', 'achievement_id', 'uuid'],
   ['user_achievements', 'earned_at', 'timestamptz'],
+  ['kabumi_bookings', 'source_sent_at', 'timestamptz'],
 ].map(([table_name, column_name, expected_type]) => ({ table_name, column_name, expected_type }));
 const sipaySettings = ['SIPAY_API_URL', 'SIPAY_APP_ID', 'SIPAY_APP_SECRET', 'SIPAY_MERCHANT_KEY'];
 

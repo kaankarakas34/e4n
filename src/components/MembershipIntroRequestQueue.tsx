@@ -129,7 +129,10 @@ function IntroRequestList({ requestId, ownerId, groupId, showUnavailable }: {
             {item.phone && <a className="text-sm text-indigo-700 underline" href={'tel:' + item.phone.replace(/[^+\d]/g, '')}>
               {item.phone}
             </a>}
-            {item.appointmentStatus && <p className="text-sm font-medium text-slate-800">{appointmentStatuses[item.appointmentStatus]}</p>}
+            {item.kabumiAppointment ? <p className="text-sm font-medium text-slate-800">
+              {item.kabumiAppointment.status === 'cancelled' ? 'Kabumi randevusu iptal edildi' : 'Kabumi randevusu'} ·{' '}
+              <time dateTime={item.kabumiAppointment.startsAt}>{dateLabel.format(new Date(item.kabumiAppointment.startsAt))}</time>
+            </p> : item.appointmentStatus && <p className="text-sm font-medium text-slate-800">{appointmentStatuses[item.appointmentStatus]}</p>}
           </div>
           <div className="flex flex-col gap-1">
             <time className="text-sm text-slate-700" dateTime={item.requestedAt}>{dateLabel.format(new Date(item.requestedAt))}</time>

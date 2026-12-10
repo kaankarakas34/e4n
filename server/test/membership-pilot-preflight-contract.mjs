@@ -57,7 +57,7 @@ try {
   assert.equal((await applyVersionedSchema({ dbPool: pool })).totalVersions, 28);
   assert.ok(check('sales', 2).readiness.blockers.includes('PILOT_TABLES_MISSING'));
   process.env.MEMBERSHIP_OFFER_CHECKOUT = 'true';
-  assert.equal((await applyVersionedSchema({ dbPool: pool })).totalVersions, 51);
+  assert.equal((await applyVersionedSchema({ dbPool: pool })).totalVersions, 52);
 
   const missing = check('paused', 2);
   assert.deepEqual(missing.missingDatabaseTables, []);
@@ -104,7 +104,7 @@ try {
   assert.equal(check().database.orientationProgram.invalidVideoCount, 0);
   check('paused');
   assert.deepEqual(await readState(), before);
-  console.log('Pilot preflight contract PASS: 28 to 51, missing and mistyped columns, invalid videos, sales and paused, unchanged database');
+  console.log('Pilot preflight contract PASS: 28 to 52, missing and mistyped columns, invalid videos, sales and paused, unchanged database');
 } finally {
   await pool.end();
 }

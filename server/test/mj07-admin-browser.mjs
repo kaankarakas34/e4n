@@ -40,7 +40,7 @@ Object.assign(process.env, env);
 let server, vite, browser;
 try {
   const { applyVersionedSchema } = await import('../src/config/versioned-schema.js');
-  assert.equal((await applyVersionedSchema({ dbPool: pool })).totalVersions, 51);
+  assert.equal((await applyVersionedSchema({ dbPool: pool })).totalVersions, 52);
   await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS business_profile jsonb');
   for (const key of [admin, other, member]) await pool.query(
     "INSERT INTO users(id,role,name,email,profession,account_status) VALUES($1,$2,$3,$4,'Fixture',$5)",

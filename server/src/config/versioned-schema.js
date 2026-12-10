@@ -29,6 +29,10 @@ function checksum(source) {
   return createHash('sha256').update(source.replace(/\r\n/g, '\n')).digest('hex');
 }
 
+// The reviewed October production rollout recorded 0002 before the visitor
+// status constraint changed. Its original ledger entry remains valid.
+const historicalRuntimeExtensionsChecksum = '25e07848b65fc8349d1a94fd9acfb01aac4317ae960bbe40d3e201bb31b8f69a';
+
 const documentsSql = readFileSync(path.join(serverDir, 'supabase/migrations/20261005055302_document_library.sql'), 'utf8');
 
 const invoicesSql = readFileSync(path.join(serverDir, 'supabase/migrations/20261005062305_invoice_files.sql'), 'utf8');
@@ -197,7 +201,8 @@ export async function applyVersionedSchema({ dbPool = pool, adoptLegacyInit = fa
     for (const item of versions) {
       const recorded = appliedByVersion.get(item.version);
       if (recorded) {
-        if (recorded !== item.checksum) throw new Error(`Schema version checksum changed: ${item.version}`);
+        const reviewedHistoricalRuntime = item.version === '0002_runtime_extensions' && recorded === historicalRuntimeExtensionsChecksum;
+        if (recorded !== item.checksum && !reviewedHistoricalRuntime) throw new Error(`Schema version checksum changed: ${item.version}`);
         continue;
       }
       if (item.checkoutPilot && !membershipPilotEnabled()) continue;

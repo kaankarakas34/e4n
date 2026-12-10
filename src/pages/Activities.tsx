@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '../shared/Card';
 import { Button } from '../shared/Button';
 
 import { Coffee, Calendar as CalendarIcon } from 'lucide-react';
 import { WebCalendarPanel } from '../components/WebCalendarPanel';
+import { readCalendarMeetingTarget } from '../utils/calendarDates';
 import { useAuthStore } from '../stores/authStore';
 
 import { ActivitySummary } from '../shared/ActivitySummary';
@@ -16,7 +18,20 @@ import { Referrals } from './Referrals';
 import { UserEvents } from './UserEvents';
 
 export function Activities() {
-  const [activeTab, setActiveTab] = useState<'overview' | 'referrals' | 'events' | 'requests'>('overview');
+  const [selectedTab, setSelectedTab] = useState<'overview' | 'referrals' | 'events' | 'requests'>('overview');
+  const { key } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const meetingTarget = readCalendarMeetingTarget(params);
+  const activeTab = meetingTarget ? 'overview' : selectedTab;
+  const selectTab = (tab: typeof selectedTab) => {
+    setSelectedTab(tab);
+    if (meetingTarget) setParams(current => {
+      const next = new URLSearchParams(current);
+      next.delete('meeting');
+      next.delete('at');
+      return next;
+    }, { replace: true });
+  };
   const { user } = useAuthStore();
   const [openOneToOne, setOpenOneToOne] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -34,25 +49,25 @@ export function Activities() {
             <div className="flex flex-wrap gap-3 items-center">
               <div className="bg-gray-100 p-1 rounded-lg border flex space-x-1 overflow-x-auto">
                 <button
-                  onClick={() => setActiveTab('overview')}
+                  onClick={() => selectTab('overview')}
                   className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'overview' ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-200'}`}
                 >
                   Genel Bakış
                 </button>
                 <button
-                  onClick={() => setActiveTab('referrals')}
+                  onClick={() => selectTab('referrals')}
                   className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'referrals' ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-200'}`}
                 >
                   Yönlendirmeler
                 </button>
                 <button
-                  onClick={() => setActiveTab('events')}
+                  onClick={() => selectTab('events')}
                   className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'events' ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-200'}`}
                 >
                   Etkinlikler
                 </button>
                 <button
-                  onClick={() => setActiveTab('requests')}
+                  onClick={() => selectTab('requests')}
                   className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'requests' ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-200'}`}
                 >
                   Toplantı Talepleri
@@ -91,7 +106,7 @@ export function Activities() {
                   </CardHeader>
                   <CardContent>
                     <div className="w-full">
-                      <WebCalendarPanel refreshVersion={revision} />
+                      <WebCalendarPanel key={meetingTarget ? key : 'calendar'} refreshVersion={revision} meetingTarget={meetingTarget} />
                     </div>
                   </CardContent>
                 </Card>

@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
+import { MembershipOrientationCard } from '../components/MembershipOrientationCard';
+import { HeadlessLmsCoursePreview } from '../components/HeadlessLmsCoursePreview';
+import { HeadlessLmsAssignedCourses } from '../components/HeadlessLmsAssignedCourses';
+import { MembershipLearningHistory } from '../components/MembershipLearningHistory';
 import { useLMSStore } from '../stores/lmsStore';
 import { Course } from '../types';
 import { api } from '../api/api';
@@ -28,6 +32,7 @@ const LMS: React.FC = () => {
   const [examError, setExamError] = useState<string | null>(null);
 
   const [exams, setExams] = useState<any[]>([]);
+  const [historyRevision, setHistoryRevision] = useState(0);
 
   useEffect(() => {
     fetchCourses();
@@ -53,6 +58,7 @@ const LMS: React.FC = () => {
       const passed = Boolean(res.passed);
       setExamResult({ score: Number(res.score), passed });
       setExamStep(2);
+      setHistoryRevision(value => value + 1);
       api.lmsExams().then(setExams).catch(console.error);
 
       if (passed && user) {
@@ -204,6 +210,10 @@ const LMS: React.FC = () => {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {user && <MembershipOrientationCard key={user.id} userId={user.id} view="lms" />}
+        {user && <HeadlessLmsCoursePreview key={user.id} userId={user.id} />}
+        {user && <HeadlessLmsAssignedCourses key={user.id} userId={user.id} />}
+        {user && <MembershipLearningHistory key={user.id + ':' + historyRevision} userId={user.id} />}
 
         {/* COURSES TAB CONTENT */}
         {activeTab === 'courses' && (

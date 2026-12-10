@@ -16,14 +16,18 @@ interface ViewTask {
 export function TasksCard() {
   const { user } = useAuthStore()
   const { referrals, fetchReferrals } = useReferralStore()
-  const [calendarEvents, setCalendarEvents] = useState<Array<{ date: string; type: 'one_to_one' | 'visitor' | 'education' | 'meeting' }>>([])
+  const [calendarEvents, setCalendarEvents] = useState<Array<{
+    date: string; type: 'one_to_one' | 'visitor' | 'education' | 'meeting'; status?: string;
+  }>>([])
 
   useEffect(() => {
     if (user?.id) {
       fetchReferrals(user.id)
       api.getCalendar(user.id)
         .then((rows) => {
-          const mapped = (rows || []).map((r: any) => ({ date: new Date(r.start_at).toISOString().split('T')[0], type: (r.type || 'meeting') }))
+          const mapped = (rows || []).map((r: { start_at: string; type?: 'one_to_one' | 'visitor' | 'education' | 'meeting'; status?: string }) => ({
+            date: new Date(r.start_at).toISOString().split('T')[0], type: r.type || 'meeting', status: r.status,
+          }))
           setCalendarEvents(mapped)
         })
         .catch(() => setCalendarEvents([]))
@@ -35,12 +39,12 @@ export function TasksCard() {
     const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7)
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
 
-    const weeklyReferrals = referrals.filter((r: any) => {
+    const weeklyReferrals = referrals.filter(r => {
       const d = new Date(r.createdAt || r.created_at)
       return d >= weekStart
     }).length
 
-    const weeklyOneToOnes = calendarEvents.filter(e => e.type === 'one_to_one' && new Date(e.date) >= weekStart).length
+    const weeklyOneToOnes = calendarEvents.filter(e => e.type === 'one_to_one' && e.status === 'COMPLETED' && new Date(e.date) >= weekStart).length
 
     const monthlyVisitors = calendarEvents.filter(e => e.type === 'visitor' && new Date(e.date) >= monthStart).length
 

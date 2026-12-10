@@ -209,6 +209,7 @@ export function AdminSubscriptions() {
 
         <div className="flex flex-wrap gap-3">
           <Button onClick={()=>navigate('/admin/membership-records')}>Üyelik ve Ödeme Kayıtlarını İncele</Button>
+          <Button variant="outline" onClick={() => navigate('/admin/membership-orientation')}>Yeni Üye giriş programı</Button>
           <Button variant="outline" onClick={()=>navigate('/admin/accounting')}>Muhasebe ve Fatura Yönetimi</Button>
         </div>
         {/* Premium KPI Cards */}

@@ -1,3 +1,4 @@
+import { membershipPilotEnabled } from './membership-pilot.js';
 /**
  * Event Ticket Entitlement and Member Pricing Engine (E4N-97 / P25)
  *
@@ -13,9 +14,30 @@
  * - Closed group events (is_public === false and group_id is set): Restricted to active group members.
  */
 
+export const eventMembershipPilot = () => membershipPilotEnabled();
+
+export async function readEventPricingAccount(db, userId, lock = false) {
+  const membership = eventMembershipPilot() ? `, EXISTS (
+    SELECT 1 FROM membership_offers o
+    WHERE o.user_id=u.id AND o.activation_status='NEW_MEMBER'
+  ) AS verified_pilot_membership` : '';
+  return (await db.query(`SELECT u.id,u.role,u.account_status,u.profession${membership}
+    FROM users u WHERE u.id=$1 ${lock ? 'FOR SHARE OF u' : ''}`, [userId])).rows[0] ?? null;
+}
+
+export async function readEventGroupMembership(db, groupId, userId) {
+  if (!groupId || !userId) return null;
+  return (await db.query('SELECT status, role FROM group_members WHERE group_id=$1 AND user_id=$2', [groupId, userId])).rows[0] ?? null;
+}
+
 export function isUserActiveMember(user) {
   if (!user || typeof user !== 'object') return false;
-  return user.account_status === 'ACTIVE' && user.role !== 'ANON';
+  return user.account_status === 'ACTIVE' && user.role !== 'ANON'
+    && (!eventMembershipPilot() || user.role === 'ADMIN' || user.verified_pilot_membership === true);
+}
+
+export function hasEventGroupAccess(user, groupMembership) {
+  return groupMembership?.status === 'ACTIVE' && (!eventMembershipPilot() || isUserActiveMember(user));
 }
 
 export function isExternalEvent(event) {
@@ -40,7 +62,7 @@ export function evaluateEventTicketEntitlement({ user, event, groupMembership = 
   // 1. Access Evaluation
   // Closed group event: only active members of that specific group can access/register
   if (!external) {
-    const isGroupActive = groupMembership && groupMembership.status === 'ACTIVE';
+    const isGroupActive = hasEventGroupAccess(user, groupMembership);
     const isAdmin = user?.role === 'ADMIN';
 
     if (!isGroupActive && !isAdmin) {
@@ -118,4 +140,9 @@ export function evaluateEventTicketEntitlement({ user, event, groupMembership = 
     isFreeForMember: standardPrice === 0,
     ticketPaymentStatus
   };
+}
+
+export function matchesEventCheckoutTotal(price, firstTicketPrice, quantity, amount) {
+  if (price == null || !Number.isFinite(Number(price)) || Number(price) < 0 || !Number.isInteger(quantity)) return false;
+  return Math.round(Number(firstTicketPrice) * 100) + (quantity - 1) * Math.round(Number(price) * 100) === Math.round(amount * 100);
 }

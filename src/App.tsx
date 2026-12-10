@@ -1,9 +1,11 @@
-const MembershipHistory = React.lazy(() => import('./pages/MembershipHistory').then(m => ({ default: m.MembershipHistory })));
-const MembershipRecords = React.lazy(() => import('./pages/MembershipRecords').then(m => ({ default: m.MembershipRecords })));
-import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
-import React, { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, Link, useLocation, useOutletContext, useParams } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { api } from './api/api';
+import { Button } from './shared/Button';
 import { useAuthStore } from './stores/authStore';
 import { LandingPage } from './pages/LandingPage';
+const MembershipHistory = React.lazy(() => import('./pages/MembershipHistory').then(m => ({ default: m.MembershipHistory })));
+const MembershipRecords = React.lazy(() => import('./pages/MembershipRecords').then(m => ({ default: m.MembershipRecords })));
 const Login = React.lazy(() => import('./pages/Login').then(m => ({ default: m.Login })));
 const Dashboard = React.lazy(() => import('./pages/Dashboard').then(m => ({ default: m.Dashboard })));
 const ChapterManagement = React.lazy(() => import('./pages/ChapterManagement').then(m => ({ default: m.ChapterManagement })));
@@ -11,16 +13,19 @@ const Reports = React.lazy(() => import('./pages/Reports').then(m => ({ default:
 const Education = React.lazy(() => import('./pages/Education').then(m => ({ default: m.Education })));
 const LMS = React.lazy(() => import('./pages/LMS'));
 const CourseViewer = React.lazy(() => import('./pages/CourseViewer').then(m => ({ default: m.CourseViewer })));
+const HeadlessLmsCoursePage = React.lazy(() => import('./pages/HeadlessLmsCoursePage').then(m => ({ default: m.HeadlessLmsCoursePage })));
 const Profile = React.lazy(() => import('./pages/Profile').then(m => ({ default: m.Profile })));
 const Register = React.lazy(() => import('./pages/Register').then(m => ({ default: m.Register })));
 const ForgotPassword = React.lazy(() => import('./pages/ForgotPassword').then(m => ({ default: m.ForgotPassword })));
 const AdminEvents = React.lazy(() => import('./pages/AdminEvents').then(m => ({ default: m.AdminEvents })));
 const UserEvents = React.lazy(() => import('./pages/UserEvents').then(m => ({ default: m.UserEvents })));
 const AdminDashboard = React.lazy(() => import('./pages/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+const AdminMembershipJourney = React.lazy(() => import('./pages/AdminMembershipJourney').then(m => ({ default: m.AdminMembershipJourney })));
 const AdminCRM = React.lazy(() => import('./pages/AdminCRM').then(m => ({ default: m.AdminCRM })));
 const AdminMembers = React.lazy(() => import('./pages/AdminMembers').then(m => ({ default: m.AdminMembers })));
 const MemberProfile = React.lazy(() => import('./pages/MemberProfile').then(m => ({ default: m.MemberProfile })));
 const AdminSubscriptions = React.lazy(() => import('./pages/AdminSubscriptions').then(m => ({ default: m.AdminSubscriptions })));
+const AdminMembershipOrientation = React.lazy(() => import('./pages/AdminMembershipOrientation').then(m => ({ default: m.AdminMembershipOrientation })));
 const AdminAccounting = React.lazy(() => import('./pages/AdminAccounting').then(m => ({ default: m.AdminAccounting })));
 const AdminGroups = React.lazy(() => import('./pages/AdminGroups').then(m => ({ default: m.AdminGroups })));
 const AdminGroupDetail = React.lazy(() => import('./pages/AdminGroupDetail').then(m => ({ default: m.AdminGroupDetail })));
@@ -75,7 +80,6 @@ const NasilCalisir = React.lazy(() => import('./pages/NasilCalisir').then(m => (
 const Uyelik = React.lazy(() => import('./pages/Uyelik').then(m => ({ default: m.Uyelik })));
 const Hakkimizda = React.lazy(() => import('./pages/Hakkimizda').then(m => ({ default: m.Hakkimizda })));
 const SSS = React.lazy(() => import('./pages/SSS').then(m => ({ default: m.SSS })));
-const DegerlendirmeBasvurusu = React.lazy(() => import('./pages/DegerlendirmeBasvurusu').then(m => ({ default: m.DegerlendirmeBasvurusu })));
 const Topluluklarimiz = React.lazy(() => import('./pages/Topluluklarimiz').then(m => ({ default: m.Topluluklarimiz })));
 const ContactPage = React.lazy(() => import('./pages/ContactPage').then(m => ({ default: m.ContactPage })));
 const KVKK = React.lazy(() => import('./pages/KVKK').then(m => ({ default: m.KVKK })));
@@ -101,9 +105,46 @@ const PublicLayout = () => {
   return <Outlet />;
 };
 
+type ActivityAccess = 'loading' | 'allowed' | 'denied' | 'error';
+
+const MemberActivityLayout = () => {
+  const { access, retry } = useOutletContext<{ access: ActivityAccess; retry: () => void }>();
+  if (access === 'allowed') return <Outlet />;
+  if (access === 'loading') return <main className="p-6" role="status">Üyelik yetkisi yükleniyor…</main>;
+  return <main className="space-y-3 p-6">
+    {access === 'error' ? <>
+      <p role="alert">Üyelik yetkisi doğrulanamadı.</p>
+      <Button variant="outline" onClick={retry}>Tekrar dene</Button>
+    </> : <>
+      <h1 className="text-xl font-semibold">Bu alan grup üyeliğiyle açılır</h1>
+      <Link className="underline" to="/dashboard">Üyelik adımlarına dön</Link>
+    </>}
+  </main>;
+};
+
 // Protected Routes Layout - With Sidebar
 const ProtectedLayout = () => {
-  const { user } = useAuthStore();
+  const { user, token } = useAuthStore();
+  const { pathname } = useLocation();
+  const [revision, setRevision] = useState(0);
+  const [result, setResult] = useState<{ scope: string; access: ActivityAccess } | null>(null);
+  const ownerId = user?.id;
+  const isAdmin = user?.role === 'ADMIN';
+  const scope = JSON.stringify([ownerId, token, pathname, revision]);
+
+  useEffect(() => {
+    if (!ownerId || !token || isAdmin) return;
+    let current = true;
+    api.getMembershipActivityAccess(ownerId).then(allowed => {
+      if (current) setResult({ scope, access: allowed ? 'allowed' : 'denied' });
+    }).catch(() => {
+      if (current) setResult({ scope, access: 'error' });
+    });
+    return () => { current = false; };
+  }, [ownerId, token, scope, isAdmin]);
+
+  const access = isAdmin ? 'allowed' : result?.scope === scope ? result.access : 'loading';
+  const retry = () => setRevision(value => value + 1);
   if (!user) return <Navigate to="/auth/login" replace />;
 
   // Check for payment status - DISABLED FOR NOW
@@ -119,9 +160,9 @@ const ProtectedLayout = () => {
 
   return (
     <>
-      <Navigation />
+      <Navigation showMemberActivities={access === 'allowed'} />
       <div className="flex-1">
-        <Outlet />
+        <Outlet context={{ access, retry }} />
       </div>
     </>
   );
@@ -153,15 +194,15 @@ function App() {
             <Route element={<PublicLayout />}>
               <Route
                 path="/auth/login"
-                element={!user ? <Login /> : <Navigate to="/dashboard" replace />}
+                element={!user ? <Login /> : <MembershipCandidateRedirect />}
               />
               <Route
                 path="/auth/register"
-                element={!user ? <Register /> : <Navigate to="/dashboard" replace />}
+                element={!user ? <Register /> : <MembershipCandidateRedirect />}
               />
               <Route
                 path="/auth/register-community"
-                element={!user ? <Navigate to={'/auth/register'+window.location.search} replace /> : <Navigate to="/dashboard" replace />}
+                element={<LegacyMembershipEntry />}
               />
               <Route
                 path="/auth/forgot-password"
@@ -172,15 +213,15 @@ function App() {
 
               {/* Legacy & Alias Redirects for SEO & backward compatibility - 404 koruması */}
               <Route path="/login" element={<Navigate to="/auth/login" replace />} />
-              <Route path="/register" element={<Navigate to="/auth/register" replace />} />
+              <Route path="/register" element={<LegacyMembershipEntry />} />
               <Route path="/signin" element={<Navigate to="/auth/login" replace />} />
-              <Route path="/signup" element={<Navigate to="/auth/register" replace />} />
+              <Route path="/signup" element={<LegacyMembershipEntry />} />
               <Route path="/auth/sign-in" element={<Navigate to="/auth/login" replace />} />
-              <Route path="/auth/sign-up" element={<Navigate to="/auth/register" replace />} />
+              <Route path="/auth/sign-up" element={<LegacyMembershipEntry />} />
 
-              <Route path="/ziyaretci-ol" element={<Navigate to="/ziyaretci-basvurusu" replace />} />
-              <Route path="/basvuru" element={<Navigate to="/ziyaretci-basvurusu" replace />} />
-              <Route path="/degerlendirme" element={<Navigate to="/ziyaretci-basvurusu" replace />} />
+              <Route path="/ziyaretci-ol" element={<LegacyMembershipEntry />} />
+              <Route path="/basvuru" element={<LegacyMembershipEntry />} />
+              <Route path="/degerlendirme" element={<LegacyMembershipEntry />} />
 
               <Route path="/public-events" element={<Navigate to="/etkinlikler" replace />} />
               <Route path="/etkinlik" element={<Navigate to="/etkinlikler" replace />} />
@@ -244,7 +285,7 @@ function App() {
                 <Route path="/hakkimizda" element={<Hakkimizda />} />
                 <Route path="/sikca-sorulan-sorular" element={<SSS />} />
                 <Route path="/degerlendirme-basvurusu" element={<LegacyMembershipEntry />} />
-                <Route path="/ziyaretci-basvurusu" element={<DegerlendirmeBasvurusu />} />
+                <Route path="/ziyaretci-basvurusu" element={<LegacyMembershipEntry />} />
                 <Route path="/topluluklarimiz" element={<Topluluklarimiz />} />
                 <Route path="/power-teams" element={<Navigate to="/topluluklarimiz" replace />} />
                 <Route path="/power-teams/:id" element={<Navigate to="/topluluklarimiz" replace />} />
@@ -268,12 +309,14 @@ function App() {
                 element={user && user.role === 'ADMIN' ? <AdminDashboard /> : <Dashboard />}
               />
               <Route path="/group-management" element={<GroupManagerDashboard />} />
-              <Route path="/chapter-management" element={<ChapterManagement />} />
-              <Route path="/referrals" element={<Referrals />} />
-              <Route path="/meetings" element={<MeetingRequests />} />
-              <Route path="/activities" element={<Activities />} />
+              <Route element={<MemberActivityLayout />}>
+                <Route path="/chapter-management" element={<ChapterManagement />} />
+                <Route path="/referrals" element={<Referrals />} />
+                <Route path="/meetings" element={<MeetingRequests />} />
+                <Route path="/activities" element={<Activities />} />
+                <Route path="/revenue-entry" element={<RevenueEntry />} />
+              </Route>
               <Route path="/messages" element={<MessagesPage />} />
-              <Route path="/revenue-entry" element={<RevenueEntry />} />
               <Route path="/reports" element={<Reports />} />
               <Route path="/education" element={<Education />} />
               <Route path="/profile/:id" element={<PublicProfile />} />
@@ -281,6 +324,7 @@ function App() {
               {/* LMS Routes */}
               <Route path="/lms" element={<LMS />} />
               <Route path="/lms/course/:id" element={<CourseViewer />} />
+              <Route path="/lms/egitim/:courseId" element={<HeadlessLmsCoursePage />} />
 
               {/* Member Business Profile (İş DNA'sı) */}
               <Route path="/is-dna" element={<BusinessDnaPage />} />
@@ -292,6 +336,7 @@ function App() {
               <Route path="/admin/membership-history/:id" element={<MembershipHistory admin />} />
               <Route path="/membership-records" element={<MembershipRecords />} />
               <Route path="/admin/membership-records" element={<MembershipRecords admin />} />
+              <Route path="/admin/membership-journey" element={<AdminMembershipJourney />} />
               <Route path="/events" element={<UserEvents />} />
               <Route path="/admin/events" element={<AdminEvents />} />
               <Route path="/admin/visitors" element={<AdminVisitors />} />
@@ -303,6 +348,7 @@ function App() {
               <Route path="/admin/members/new" element={<CreateMember />} />
               <Route path="/admin/members/:id" element={<MemberProfile />} />
               <Route path="/admin/subscriptions" element={<AdminSubscriptions />} />
+              <Route path="/admin/membership-orientation" element={<AdminMembershipOrientation />} />
               <Route path="/admin/accounting" element={<AdminAccounting />} />
               <Route path="/admin/shuffle" element={<AdminShuffle />} />
               <Route path="/admin/shuffle-history" element={<AdminShuffleHistory />} />
@@ -368,9 +414,12 @@ class ErrorBoundary extends React.Component<React.PropsWithChildren, { hasError:
 
 function LegacyMembershipEntry() {
   const { search } = useLocation();
-  // Keep existing visitor referral links; they are separate from normal membership.
-  const target = new URLSearchParams(search).has('refId') ? '/ziyaretci-basvurusu' : '/auth/register';
-  return <Navigate to={target + search} replace />;
+  return <Navigate to={'/auth/register' + search} replace />;
+}
+
+function MembershipCandidateRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={'/dashboard' + search} replace />;
 }
 
 function LegacyBlogRedirect() {

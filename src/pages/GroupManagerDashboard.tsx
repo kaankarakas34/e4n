@@ -1,4 +1,8 @@
-import {GroupApplicationQueue} from '../components/GroupApplicationQueue';
+import { GroupMembershipPanel } from '../components/GroupMembershipPanel';
+import { GroupResponsibilities } from '../components/GroupResponsibilities';
+import { MembershipIntroPanel } from '../components/MembershipIntroTasks';
+import { MembershipIntroRequestQueue } from '../components/MembershipIntroRequestQueue';
+import { OrientationReviewPanel } from '../components/OrientationReview';
 import {useSearchParams} from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
@@ -26,6 +30,22 @@ import {
 } from 'lucide-react';
 
 export function GroupManagerDashboard() {
+    const [params] = useSearchParams();
+    const ownerId = useAuthStore(state => state.user?.id);
+    if (params.get('tab') === 'intro-tasks') return <MembershipIntroPanel />;
+    const introGroup = params.get('group');
+    if (params.get('tab') === 'membership-intro-requests' && introGroup) return <div className="mx-auto max-w-5xl space-y-4 p-4">
+        <Link className="font-medium text-indigo-700 underline" to={'/group-management?tab=applications&group=' + encodeURIComponent(introGroup)}>Grup yönetimine dön</Link>
+        <MembershipIntroRequestQueue groupId={introGroup} />
+    </div>;
+    const reviewId = params.get('review');
+    if (params.get('tab') === 'orientation-review' && reviewId) {
+        return ownerId ? <OrientationReviewPanel key={ownerId + ':' + reviewId} id={reviewId} /> : null;
+    }
+    return <GroupManagementOverview />;
+}
+
+function GroupManagementOverview() {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const { user, token } = useAuthStore();
@@ -214,7 +234,7 @@ export function GroupManagerDashboard() {
     // The UI says "Toplam Ciro".
     // Let's match labels correctly.
 
-    const onetoonesThisMonth = activities ? activities.filter(a => isThisMonth(a.meeting_date)).length : 0;
+    const onetoonesThisMonth = activities ? activities.filter(a => a.status === 'COMPLETED' && isThisMonth(a.meeting_date)).length : 0;
     const visitorsThisMonthCount = visitors ? visitors.filter(v => isThisMonth(v.visited_at)).length : 0;
 
     // Attendance Rate
@@ -255,7 +275,7 @@ export function GroupManagerDashboard() {
                         { id: 'MEMBERS', label: 'Üyeler & Performans', icon: Users },
                         { id: 'RESPONSIBILITIES', label: 'Sorumluluklar', icon: Briefcase },
                         { id: 'ATTENDANCE', label: 'Yoklama', icon: Calendar },
-                        { id: 'APPLICATIONS', label: 'Başvurular', icon: FileCheck },
+                        { id: 'APPLICATIONS', label: 'Üyelik', icon: FileCheck },
 
                     ].map((tab) => (
                         <button
@@ -780,10 +800,12 @@ export function GroupManagerDashboard() {
                 {activeTab === 'APPLICATIONS' && (
                     <div className="space-y-6">
                         {memberActions.error&&<div role="alert" className="p-3 text-red-700">{memberActions.error} <Button disabled={memberActions.busy} onClick={memberActions.refresh}>Listeyi kontrol et</Button></div>}
-                        <GroupApplicationQueue groupId={selectedGroup.id} onChanged={() => setRetryCount(n => n + 1)} />
-
-                        {/* Power Team Applications */}
-
+                        <GroupMembershipPanel key={user.id + ':' + selectedGroup.id} groupId={selectedGroup.id}
+                            onChanged={() => setRetryCount(n => n + 1)} />
+                        {user.role !== 'ADMIN' && <Link className="inline-block font-medium text-indigo-700 underline"
+                            to={'/group-management?tab=membership-intro-requests&group=' + selectedGroup.id + '#tanisma-istekleri'}>
+                            Tanışma isteklerini aç
+                        </Link>}
                     </div>
                 )}
 
@@ -793,42 +815,14 @@ export function GroupManagerDashboard() {
                 {activeTab === 'RESPONSIBILITIES' && (
                     <Card>
                         <CardHeader>
-                            <CardTitle>Grup Sorumluluk Atamaları</CardTitle>
+                            <CardTitle>{selectedGroup.name}</CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <p className="text-gray-500 mb-6 text-sm">
-                                Grubun işleyişini sağlamak için üyelerinize görev ataması yapın. Bu görevler 6 aylık dönemler için geçerlidir.
-                            </p>
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                                {[
-                                    { id: 'membership_president', title: 'Üyelik İşleri Başkanı', desc: 'Üyelik süreçlerini ve üye ilişkilerini yönetir.' },
-                                    { id: 'visitor_president', title: 'Ziyaretçi Komitesi Başkanı', desc: 'Ziyaretçi davet ve karşılama süreçlerini yönetir.' },
-                                    { id: 'one_to_one_coord', title: 'Birebir Koordinatörü', desc: 'Üyeler arası birebir görüşmeleri koordine eder.' },
-                                    { id: 'edu_coord', title: 'Eğitim Koordinatörü', desc: 'Haftalık eğitim sunumlarını planlar.' },
-                                    { id: 'event_planner', title: 'Etkinlik Sorumlusu', desc: 'Grup dışı sosyal etkinlikleri organize eder.' },
-                                ].map((role) => (
-                                    <div key={role.id} className="border rounded-lg p-4 bg-gray-50 flex flex-col justify-between">
-                                        <div>
-                                            <h4 className="font-bold text-gray-900">{role.title}</h4>
-                                            <p className="text-xs text-gray-500 mt-1 mb-4 h-8">{role.desc}</p>
-                                        </div>
-                                        <div>
-                                            <label className="block text-xs font-medium text-gray-700 mb-1">Sorumlu Üye</label>
-                                            <select className="block w-full pl-3 pr-10 py-2 text-sm border-gray-300 focus:outline-none focus:ring-red-500 focus:border-red-500 rounded-md bg-white shadow-sm">
-                                                <option value="">Atama Yapılmadı</option>
-                                                {members.map((m: any) => (
-                                                    <option key={m.id} value={m.id}>{m.full_name}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                            <div className="mt-8 flex justify-end border-t pt-4">
-                                <Button variant="primary" onClick={() => alert('Sorumluluk atamaları kaydedildi!')}>
-                                    Değişiklikleri Kaydet
-                                </Button>
-                            </div>
+                            <GroupResponsibilities showVacant members={members.map(member => ({
+                                id: member.id, name: member.full_name, responsibility: member.responsibility,
+                            }))} />
+                            {user.role === 'ADMIN' && <Link className="mt-4 inline-block font-medium text-indigo-700 underline"
+                                to={'/admin/groups/' + selectedGroup.id}>Yönetici grup ekranını aç</Link>}
                         </CardContent>
                     </Card>
                 )}

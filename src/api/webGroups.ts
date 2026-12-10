@@ -1,5 +1,5 @@
 import { webGroupsTransport } from './api';
-export interface WebGroupMember { id: string; name: string; profession: string | null }
+export interface WebGroupMember { id: string; name: string; profession: string | null; responsibility?: string | null }
 export interface WebGroup { id: string; name: string; meeting_dates: string[]; meeting_time: string | null; is_online: boolean; members: WebGroupMember[] }
 const uuid = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 export const webGroupsApi = {
@@ -14,7 +14,8 @@ export const webGroupsApi = {
       groups.add(g.id); const members = new Set<string>(); count += g.members.length;
       for (const m of g.members) {
         if (!m || !uuid(m.id) || members.has(m.id) || typeof m.name !== 'string'
-          || (m.profession !== null && typeof m.profession !== 'string')) throw new Error('Invalid member');
+          || (m.profession !== null && typeof m.profession !== 'string')
+          || (m.responsibility != null && typeof m.responsibility !== 'string')) throw new Error('Invalid member');
         members.add(m.id);
       }
     }

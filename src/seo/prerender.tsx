@@ -23,7 +23,6 @@ import { SSS } from '../pages/SSS';
 import { ContactPage } from '../pages/ContactPage';
 import { KVKK } from '../pages/KVKK';
 import { PrivacyPolicy } from '../pages/PrivacyPolicy';
-import { DegerlendirmeBasvurusu } from '../pages/DegerlendirmeBasvurusu';
 import { MemberHandbook } from '../pages/MemberHandbook';
 import { PreInformationForm } from '../pages/PreInformationForm';
 import { TermsOfUse } from '../pages/TermsOfUse';
@@ -38,7 +37,7 @@ import { NetworkingKartvizitFarkiPage } from '../pages/NetworkingKartvizitFarkiP
 import { NetworkingSatisFarkiPage } from '../pages/NetworkingSatisFarkiPage';
 import { NotFound } from '../pages/NotFound';
 
-const components: Record<string, React.ComponentType> = { LandingPage, E4NNedir, NasilCalisir, KapaliGruplar, ShufflePage, KatilimIlkeleri, BirebirNetworking, Uyelik, PublicEventsPage, Topluluklarimiz, BlogListPage, Hakkimizda, SSS, ContactPage, KVKK, PrivacyPolicy, DegerlendirmeBasvurusu, MemberHandbook, PreInformationForm, TermsOfUse, CookiePolicy, DistanceSellingContract, CancellationRefundPolicy, CityNetworkingPage, BusinessNetworkingPage, IsCevresiNasilGenisletilirPage, ProfesyonelIsAgiNasilKurulurPage, NetworkingKartvizitFarkiPage, NetworkingSatisFarkiPage };
+const components: Record<string, React.ComponentType> = { LandingPage, E4NNedir, NasilCalisir, KapaliGruplar, ShufflePage, KatilimIlkeleri, BirebirNetworking, Uyelik, PublicEventsPage, Topluluklarimiz, BlogListPage, Hakkimizda, SSS, ContactPage, KVKK, PrivacyPolicy, MemberHandbook, PreInformationForm, TermsOfUse, CookiePolicy, DistanceSellingContract, CancellationRefundPolicy, CityNetworkingPage, BusinessNetworkingPage, IsCevresiNasilGenisletilirPage, ProfesyonelIsAgiNasilKurulurPage, NetworkingKartvizitFarkiPage, NetworkingSatisFarkiPage };
 const template = await readFile(resolve('dist/index.html'), 'utf8');
 const manifest: object[] = [];
 const clientManifest = JSON.parse(await readFile(resolve('dist/.vite/manifest.json'), 'utf8'));

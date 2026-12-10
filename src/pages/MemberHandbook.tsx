@@ -2,50 +2,24 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { SEO } from '../components/SEO';
 import { useAuthStore } from '../stores/authStore';
-import { HANDBOOK_META, HANDBOOK_TABS, HandbookTab } from '../data/handbookData';
+import { HANDBOOK_META, HANDBOOK_TABS, type HandbookTab } from '../data/handbookData';
+import { handbookRoleLinks, handbookSections, handbookTopicForLocation, handbookTopics, topicsInHandbookSection } from '../data/handbookNavigation';
 import { Button } from '../shared/Button';
 import {
-  Compass,
-  Briefcase,
-  Calendar,
-  Handshake,
-  RefreshCw,
-  Shield,
-  Scale,
-  CreditCard,
   HelpCircle,
-  Clock,
-  CheckCircle2,
-  AlertTriangle,
-  FileText,
   ChevronRight,
   ChevronLeft,
   ChevronDown,
   ChevronUp,
   Search,
-  ArrowRight,
   ArrowLeft,
-  BookOpen,
-  Sparkles,
   Info,
   CheckSquare,
-  Square,
-  UserCheck,
-  Share2,
-  Lock
+  Share2
 } from 'lucide-react';
 
-const TAB_ICONS: Record<string, React.ElementType> = {
-  'hos-geldiniz': Compass,
-  'uyelik-meslek': Briefcase,
-  'gruplar-toplantilar': Calendar,
-  'isbirligi': Handshake,
-  'shuffle-puan': RefreshCw,
-  'loncalar-yonetim': Shield,
-  'etik-gizlilik': Scale,
-  'finans-disiplin': CreditCard,
-  'ilk-adimlar': HelpCircle,
-};
+const searchable = (value: string) => value.toLocaleLowerCase('tr-TR')
+  .normalize('NFD').replace(/\p{M}/gu, '').replace(/ı/g, 'i');
 
 // Helper to format inline bold, italic, code, links
 function formatInlineText(text: string): React.ReactNode {
@@ -78,13 +52,13 @@ function formatInlineText(text: string): React.ReactNode {
       const isAnchor = linkMatch[2].startsWith('#');
       if (isAnchor) {
         return (
-          <a
+          <Link
             key={index}
-            href={linkMatch[2]}
+            to={linkMatch[2]}
             className="text-red-600 hover:text-red-700 underline font-medium"
           >
             {linkMatch[1]}
-          </a>
+          </Link>
         );
       }
       return (
@@ -139,6 +113,7 @@ function parseMarkdownToBlocks(md: string): ParsedBlock[] {
       continue;
     }
     if (line.startsWith('## ')) {
+      if (/^## SEKME \d+\s/.test(line)) { i++; continue; }
       blocks.push({ type: 'h2', text: line.replace('## ', '').trim() });
       i++;
       continue;
@@ -263,37 +238,35 @@ export function MemberHandbook() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
 
-  // Active tab state from URL hash or query param or default
-  const [activeTabId, setActiveTabId] = useState<string>(() => {
-    const hash = location.hash.replace('#', '');
-    if (hash && HANDBOOK_TABS.some(t => t.id === hash)) return hash;
-    const params = new URLSearchParams(location.search);
-    const tabParam = params.get('tab');
-    if (tabParam && HANDBOOK_TABS.some(t => t.id === tabParam)) return tabParam;
-    return HANDBOOK_TABS[0].id;
-  });
-
   const [searchQuery, setSearchQuery] = useState('');
-  const [openFaqIndices, setOpenFaqIndices] = useState<Record<number, boolean>>({});
+  const [openFaqIndices, setOpenFaqIndices] = useState<Record<string, boolean>>({});
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
+  const [copyMessage, setCopyMessage] = useState('');
+  const tabParam = new URLSearchParams(location.search).get('tab');
+  const target = location.hash.slice(1) || tabParam || HANDBOOK_TABS[0].id;
+  const { topic: currentTab, navigationId, role, section } = handbookTopicForLocation(target);
+  const currentIndex = handbookTopics.findIndex(topic => topic.id === navigationId);
+  const prevTab = handbookTopics[currentIndex - 1];
+  const nextTab = handbookTopics[currentIndex + 1];
 
-  // Sync tab change with hash
-  const handleSelectTab = (tabId: string) => {
-    setActiveTabId(tabId);
-    window.location.hash = tabId;
-    window.scrollTo({ top: 380, behavior: 'smooth' });
+  const handleSelectTab = (tabId: string) => navigate('#' + tabId);
+  useEffect(() => {
+    setCopyMessage('');
+    if (!location.hash && !tabParam) return;
+    document.getElementById(role?.id ?? 'handbook-navigation')?.scrollIntoView({ block: 'start' });
+  }, [location.hash, tabParam, role?.id]);
+
+  const copyTopic = async () => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('tab');
+      url.hash = role?.id ?? currentTab.id;
+      await navigator.clipboard.writeText(url.toString());
+      setCopyMessage('Bağlantı kopyalandı.');
+    } catch {
+      setCopyMessage('Bağlantıyı adres çubuğundan kopyalayabilirsiniz.');
+    }
   };
-
-  const currentTab = useMemo(() => {
-    return HANDBOOK_TABS.find(t => t.id === activeTabId) || HANDBOOK_TABS[0];
-  }, [activeTabId]);
-
-  const currentIndex = useMemo(() => {
-    return HANDBOOK_TABS.findIndex(t => t.id === currentTab.id);
-  }, [currentTab]);
-
-  const prevTab = currentIndex > 0 ? HANDBOOK_TABS[currentIndex - 1] : null;
-  const nextTab = currentIndex < HANDBOOK_TABS.length - 1 ? HANDBOOK_TABS[currentIndex + 1] : null;
 
   // Parsed blocks for current tab
   const blocks = useMemo(() => {
@@ -302,131 +275,61 @@ export function MemberHandbook() {
 
   // Search filter across all tabs
   const searchResults = useMemo(() => {
-    if (!searchQuery.trim() || searchQuery.length < 2) return null;
-    const q = searchQuery.toLowerCase();
-    const results: { tab: HandbookTab; snippets: string[] }[] = [];
+    const term = searchQuery.trim();
+    if (term.length < 2) return null;
+    const q = searchable(term);
+    const results: { tab: HandbookTab; snippet?: string }[] = [];
 
-    HANDBOOK_TABS.forEach(t => {
+    handbookTopics.forEach(t => {
       const lines = t.markdown.split('\n');
-      const matched = lines.filter(l => l.toLowerCase().includes(q) && !l.startsWith('<!--'));
-      if (matched.length > 0 || t.title.toLowerCase().includes(q)) {
+      const matched = lines.find(l => !/^(?:<!--|<a id=|## SEKME)/.test(l.trim()) && searchable(l).includes(q));
+      if (matched || searchable(t.title).includes(q)) {
         results.push({
           tab: t,
-          snippets: matched.slice(0, 3).map(m => m.replace(/^[#|>\-*]+\s*/, '').trim())
+          snippet: matched?.replace(/^[#|>\-*]+\s*/, '').trim()
         });
       }
     });
     return results;
   }, [searchQuery]);
 
-  const toggleFaq = (index: number) => {
+  const toggleFaq = (index: string) => {
     setOpenFaqIndices(prev => ({ ...prev, [index]: !prev[index] }));
-  };
-
-  const toggleCheckItem = (id: string) => {
-    setCheckedItems(prev => ({ ...prev, [id]: !prev[id] }));
   };
 
   return (
     <div className="bg-slate-50 min-h-screen text-slate-800 pt-20">
       <SEO
         title="E4N Üyelik ve Çalışma Rehberi | Topluluk ve Katılım Esasları"
-        description="E4N kapalı grupları, iki haftalık toplantı adabı, meslek tekilliği, devamsızlık ve vekil kuralları, shuffle ve lonca esaslarını içeren resmi 9 sekmeli başvuru kaynağı."
+        description="E4N’ye başlangıç, grup toplantıları, birebir görüşmeler, iş birliği ve üyelik kuralları için başvuru rehberi."
         canonical="https://www.event4network.com/rehber"
       />
 
-      {/* Top Breadcrumb & User Context */}
-      <div className="bg-slate-900 border-b border-slate-800 text-slate-300 py-3">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
-          <div className="flex items-center space-x-2">
-            <Link to="/" className="text-slate-400 hover:text-white transition-colors">Ana Sayfa</Link>
-            <span className="text-slate-600">/</span>
-            <span className="text-red-400 font-semibold">Üyelik ve Çalışma Rehberi</span>
-          </div>
-          {user && (
-            <Link
-              to="/dashboard"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold bg-red-600/20 text-red-300 hover:bg-red-600/30 px-3 py-1 rounded-full border border-red-500/30 transition-all"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" /> Kontrol Paneline Dön
-            </Link>
-          )}
-        </div>
-      </div>
+      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+        <header className="mb-8 space-y-3 border-b border-slate-200 pb-6">
+          {user && <Link to="/dashboard" className="inline-flex min-h-10 items-center gap-2 text-sm font-medium underline">
+            <ArrowLeft aria-hidden="true" className="size-4" /> Ana sayfaya dön
+          </Link>}
+          <h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-5xl">E4N Üyelik ve Çalışma Rehberi</h1>
+          <p className="max-w-2xl text-slate-700">Üyeliğe hazırlanırken ve grup çalışmalarına katılırken başvurabileceğiniz rehber.</p>
+          <details className="max-w-2xl text-sm text-slate-700">
+            <summary className="w-fit cursor-pointer font-medium underline">Taslak sürüm {HANDBOOK_META.version.split('-')[0]} · {HANDBOOK_META.updated_at}</summary>
+            <p className="mt-3">{HANDBOOK_META.introPurpose}</p>
+            <p className="mt-2">{HANDBOOK_META.decisionUpdate}</p>
+          </details>
+        </header>
 
-      {/* Hero Section */}
-      <div className="bg-gradient-to-b from-slate-900 via-slate-900 to-slate-800 text-white py-14 sm:py-20 relative overflow-hidden">
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute top-0 right-1/4 w-[600px] h-[600px] bg-red-900/10 rounded-full blur-3xl"></div>
-          <div className="absolute bottom-0 left-1/3 w-[450px] h-[450px] bg-indigo-900/10 rounded-full blur-3xl"></div>
-        </div>
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <div className="flex flex-wrap items-center gap-2 mb-4">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-red-600 text-white shadow-sm">
-              <BookOpen className="w-3.5 h-3.5" /> Üyelik ve Çalışma Rehberi
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">
-              Sürüm: {HANDBOOK_META.version}
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30">
-              {HANDBOOK_META.updated_at} Güncellemesi
-            </span>
-          </div>
-
-          <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white mb-4 leading-tight">
-            E4N Üyelik ve Çalışma Rehberi
-          </h1>
-          <p className="text-base sm:text-xl text-slate-300 max-w-3xl leading-relaxed mb-8">
-            Event for Network topluluğunun tüm üyeleri, adayları ve ziyaretçileri için hazırlanmış temel başvuru kaynağı.
-            Toplantı adabı, vekil prosedürü, shuffle dönemi, puanlama mantığı ve haklar tek çatı altında.
-          </p>
-
-          {/* Quick Notice Boxes */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-4.5 backdrop-blur-sm">
-              <div className="flex items-start gap-3">
-                <div className="p-2 rounded-xl bg-blue-500/10 text-blue-400 shrink-0 mt-0.5">
-                  <Info className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-white mb-1">Bu Belge Ne İşe Yarar?</h4>
-                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                    {HANDBOOK_META.introPurpose}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-slate-800/80 border border-amber-500/30 rounded-2xl p-4.5 backdrop-blur-sm">
-              <div className="flex items-start gap-3">
-                <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 shrink-0 mt-0.5">
-                  <Sparkles className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-amber-300 mb-1">11 Ekim 2026 Karar Güncellemesi</h4>
-                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                    {HANDBOOK_META.decisionUpdate}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Container */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-        {/* Search Bar */}
-        <div className="mb-8">
+        <div className="mb-6">
+          <label htmlFor="handbook-search" className="mb-2 block text-sm font-semibold">Rehberde ara</label>
           <div className="relative max-w-xl">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+            <Search aria-hidden="true" className="absolute left-3 top-1/2 size-5 -translate-y-1/2 text-slate-500" />
             <input
+              id="handbook-search"
               type="text"
-              placeholder="Rehber içinde ara (örn: vekil, dondurma, 15 dakika, devamsızlık)..."
+              placeholder="Vekil, puanlama veya dondurma"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-12 pr-4 py-3 bg-white border border-gray-200 rounded-xl shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500"
+              className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-20 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-700"
             />
             {searchQuery && (
               <button
@@ -441,33 +344,25 @@ export function MemberHandbook() {
           {/* Search Results Dropdown/Box */}
           {searchResults && (
             <div className="mt-3 bg-white border border-gray-200 rounded-2xl p-4 shadow-lg max-w-2xl">
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">
-                Arama Sonuçları ({searchResults.length} Sekmede Bulundu)
-              </p>
+              <p className="mb-2 text-sm text-slate-600" role="status">{searchResults.length} konu bulundu</p>
               {searchResults.length === 0 ? (
                 <p className="text-sm text-gray-500 py-2">Eşleşen kural veya başlık bulunamadı.</p>
               ) : (
                 <div className="space-y-3">
                   {searchResults.map((res) => (
-                    <div
+                    <Link
                       key={res.tab.id}
-                      onClick={() => {
-                        handleSelectTab(res.tab.id);
-                        setSearchQuery('');
-                      }}
-                      className="p-3 rounded-xl bg-gray-50 hover:bg-red-50 border border-gray-100 hover:border-red-200 cursor-pointer transition-colors"
+                      to={'#' + res.tab.id}
+                      onClick={() => setSearchQuery('')}
+                      className="block rounded-md border border-slate-200 p-3 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-700"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-red-600">Sekme 0{res.tab.order}</span>
-                        <span className="text-xs text-gray-400">Görüntüle →</span>
-                      </div>
-                      <h4 className="text-sm font-bold text-gray-900 mt-0.5">{res.tab.title}</h4>
-                      {res.snippets.length > 0 && (
-                        <p className="text-xs text-gray-600 mt-1 line-clamp-2">
-                          ...{res.snippets[0]}...
+                      <span className="font-semibold text-slate-950">{res.tab.title}</span>
+                      {res.snippet && (
+                        <p className="mt-1 line-clamp-2 text-sm text-slate-600">
+                          {res.snippet.replace(/[*`]/g, '')}
                         </p>
                       )}
-                    </div>
+                    </Link>
                   ))}
                 </div>
               )}
@@ -475,96 +370,48 @@ export function MemberHandbook() {
           )}
         </div>
 
-        {/* 9 Tabs Horizontal Selector */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">
-              Rehber Bölümleri (9 Sekme)
-            </h3>
-            <span className="text-xs text-gray-400">
-              Sekme {currentTab.order} / 9
-            </span>
-          </div>
+        <nav id="handbook-navigation" className="mb-3 grid scroll-mt-24 grid-cols-2 gap-x-4 border-b border-slate-300 sm:grid-cols-4" aria-label="Rehber bölümleri">
+          {handbookSections.map(item => <Link key={item.id} to={'#' + item.id}
+            aria-current={section.id === item.id ? 'location' : undefined}
+            className={`flex min-h-12 items-center border-b-2 px-1 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-700 ${section.id === item.id
+              ? 'border-red-700 text-red-800' : 'border-transparent text-slate-700 hover:text-slate-950'}`}>
+            {item.title}
+          </Link>)}
+        </nav>
+        <nav className="mb-5 flex flex-wrap gap-x-5" aria-label={section.title + ' konuları'}>
+          {topicsInHandbookSection(section).map(topic => <Link key={topic.id} to={'#' + topic.id}
+            aria-current={navigationId === topic.id ? 'location' : undefined}
+            className={`inline-flex min-h-11 items-center py-2 text-sm underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-700 ${navigationId === topic.id
+              ? 'font-semibold text-red-800' : 'text-slate-700'}`}>
+            {topic.title}
+          </Link>)}
+        </nav>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2">
-            {HANDBOOK_TABS.map((tab) => {
-              const Icon = TAB_ICONS[tab.id] || FileText;
-              const isActive = tab.id === activeTabId;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => handleSelectTab(tab.id)}
-                  className={`flex flex-col items-center text-center p-3 rounded-2xl border transition-all ${
-                    isActive
-                      ? 'bg-red-600 text-white border-red-600 shadow-md shadow-red-600/20 scale-[1.02]'
-                      : 'bg-white text-gray-700 border-gray-200 hover:border-red-200 hover:bg-red-50/40'
-                  }`}
-                >
-                  <div
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center mb-2 transition-colors ${
-                      isActive ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <span
-                    className={`text-[10px] font-bold uppercase tracking-wider mb-0.5 ${
-                      isActive ? 'text-red-200' : 'text-gray-400'
-                    }`}
-                  >
-                    Sekme 0{tab.order}
-                  </span>
-                  <span className="text-xs font-semibold leading-tight line-clamp-2">
-                    {tab.title}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Active Tab Main Content Card */}
-        <div className="bg-white rounded-3xl border border-gray-200/90 shadow-sm overflow-hidden mb-10">
-          {/* Tab Header Banner */}
-          <div className="bg-gradient-to-r from-slate-900 to-slate-800 text-white p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-red-600 text-white flex items-center justify-center shadow-lg shadow-red-900/40 shrink-0">
-                {React.createElement(TAB_ICONS[currentTab.id] || FileText, { className: 'w-7 h-7' })}
-              </div>
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-xs font-bold uppercase tracking-wider text-red-400 bg-red-500/10 px-2.5 py-0.5 rounded-full border border-red-500/20">
-                    Sekme 0{currentTab.order}
-                  </span>
-                  <span className="text-xs text-slate-400 font-mono">id: {currentTab.id}</span>
-                </div>
-                <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-                  {currentTab.title}
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl">
-                  {currentTab.summary}
-                </p>
-              </div>
+        <article aria-labelledby="handbook-topic-title" className="mb-8 overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <header className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 p-5 sm:p-8">
+            <div>
+              <h2 id="handbook-topic-title" className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">{currentTab.title}</h2>
+              <p className="mt-2 max-w-2xl text-sm text-slate-700">{currentTab.summary}</p>
             </div>
-
-            {/* Quick Share / Tab Counter */}
-            <div className="flex items-center space-x-2 shrink-0">
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(window.location.href);
-                  alert('Sekme bağlantısı kopyalandı!');
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-xl border border-slate-700 transition-colors"
-                title="Sekme linkini kopyala"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                Paylaş
-              </button>
+            <div>
+              <Button variant="outline" onClick={copyTopic}>
+                <Share2 aria-hidden="true" className="mr-2 size-4" /> Bağlantıyı kopyala
+              </Button>
+              {copyMessage && <p role="status" className="mt-2 text-sm text-slate-700">{copyMessage}</p>}
             </div>
-          </div>
+          </header>
 
           {/* Tab Body: Render Blocks */}
-          <div className="p-6 sm:p-10 space-y-6">
+          <div className="space-y-6 p-5 sm:p-8">
+            {currentTab.id === 'loncalar-yonetim' && <nav className="border-b border-slate-200 pb-4" aria-label="Grup sorumluları">
+              <h3 className="mb-2 font-semibold text-slate-950">Grup sorumluları</h3>
+              <ul className="grid gap-x-5 sm:grid-cols-2">
+                {handbookRoleLinks.map(item => <li key={item.id}>
+                  <Link className="inline-flex min-h-11 items-center text-sm font-medium text-red-800 underline" to={'#' + item.id}>{item.title}</Link>
+                </li>)}
+              </ul>
+            </nav>}
+            {currentTab.id === 'shuffle' && <Link className="text-sm font-medium text-red-800 underline" to="#puanlama">Puanlama ve itiraz bölümünü aç</Link>}
             {blocks.map((block, idx) => {
               switch (block.type) {
                 case 'h1':
@@ -586,15 +433,20 @@ export function MemberHandbook() {
                     </div>
                   );
 
-                case 'h3':
+                case 'h3': {
+                  const roleTarget = currentTab.id === 'loncalar-yonetim'
+                    ? handbookRoleLinks.find(item => block.text?.startsWith(item.heading))
+                    : undefined;
                   return (
                     <h3
                       key={idx}
-                      className="text-lg sm:text-xl font-bold text-gray-900 pt-4 flex items-center gap-2 border-l-4 border-red-600 pl-3 -ml-3"
+                      id={roleTarget?.id}
+                      className="scroll-mt-24 border-l-2 border-red-700 pl-3 text-lg font-bold text-gray-900 sm:text-xl"
                     >
                       {formatInlineText(block.text || '')}
                     </h3>
                   );
+                }
 
                 case 'h4':
                   return (
@@ -691,43 +543,48 @@ export function MemberHandbook() {
                         <span className="text-xs text-gray-500">İlerlemek için kutucuklara tıklayabilirsiniz</span>
                       </div>
                       {block.checkItems?.map((cItem, cIdx) => {
-                        const itemId = `check-${currentTab.id}-${cIdx}`;
+                        const itemId = `check-${currentTab.id}-${idx}-${cIdx}`;
                         const isChecked = checkedItems[itemId] ?? cItem.checked;
                         return (
-                          <div
+                          <label
                             key={cIdx}
-                            onClick={() => toggleCheckItem(itemId)}
                             className={`p-3 rounded-xl border flex items-start gap-3 cursor-pointer transition-all ${
                               isChecked
                                 ? 'bg-green-50/70 border-green-200 text-gray-800'
                                 : 'bg-white border-gray-200 text-gray-700 hover:border-red-200'
                             }`}
                           >
-                            <div className="mt-0.5 shrink-0">
-                              {isChecked ? (
-                                <CheckCircle2 className="w-5 h-5 text-green-600" />
-                              ) : (
-                                <Square className="w-5 h-5 text-gray-300" />
-                              )}
-                            </div>
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={event => {
+                                const { checked } = event.currentTarget;
+                                setCheckedItems(prev => ({ ...prev, [itemId]: checked }));
+                              }}
+                              className="mt-0.5 size-5 shrink-0 accent-red-700"
+                            />
                             <span className={`text-sm ${isChecked ? 'line-through text-gray-500' : ''}`}>
                               {formatInlineText(cItem.text)}
                             </span>
-                          </div>
+                          </label>
                         );
                       })}
                     </div>
                   );
 
-                case 'faq':
-                  const isOpen = openFaqIndices[idx] ?? false;
+                case 'faq': {
+                  const faqId = `faq-${currentTab.id}-${idx}`;
+                  const isOpen = openFaqIndices[faqId] ?? false;
                   return (
                     <div
                       key={idx}
                       className="border border-gray-200 rounded-2xl overflow-hidden my-3 bg-white shadow-sm transition-all"
                     >
                       <button
-                        onClick={() => toggleFaq(idx)}
+                        type="button"
+                        aria-expanded={isOpen}
+                        aria-controls={faqId}
+                        onClick={() => toggleFaq(faqId)}
                         className="w-full text-left p-4 sm:p-5 flex items-center justify-between gap-4 hover:bg-gray-50 transition-colors"
                       >
                         <span className="text-sm sm:text-base font-bold text-gray-900 flex items-center gap-2">
@@ -738,13 +595,12 @@ export function MemberHandbook() {
                           {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                         </div>
                       </button>
-                      {isOpen && (
-                        <div className="px-5 pb-5 pt-1 text-sm text-gray-700 border-t border-gray-100 bg-slate-50/60 leading-relaxed">
-                          {formatInlineText(block.faqAnswer || '')}
-                        </div>
-                      )}
+                      <div hidden={!isOpen} id={faqId} className="px-5 pb-5 pt-1 text-sm text-gray-700 border-t border-gray-100 bg-slate-50/60 leading-relaxed">
+                        {formatInlineText(block.faqAnswer || '')}
+                      </div>
                     </div>
                   );
+                }
 
                 default:
                   return null;
@@ -782,52 +638,15 @@ export function MemberHandbook() {
                 onClick={() => navigate(user ? '/dashboard' : '/auth/register')}
                 className="w-full sm:w-auto flex items-center justify-center gap-2 bg-green-600 hover:bg-green-500 text-white font-bold"
               >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Rehberi Tamamladınız</span>
+                <span>{user ? 'Ana sayfaya dön' : 'Hesap oluştur'}</span>
               </Button>
             )}
           </div>
-        </div>
-
-        {/* Bottom Call to Action for Visitors and Members */}
-        <div className="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-3xl p-8 sm:p-12 shadow-xl border border-slate-700 relative overflow-hidden">
-          <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-red-600/30 text-red-300 border border-red-500/40 mb-3">
-              Toplantıya Katılın
-            </span>
-            <h3 className="text-2xl sm:text-3xl font-black text-white mb-3">
-              Kuralları İncelediniz, Şimdi Deneyimleyin
-            </h3>
-            <p className="text-sm sm:text-base text-slate-300 mb-6 leading-relaxed">
-              E4N gruplarında iki toplantıya kadar ziyaretçi olarak katılabilir, meslektaşlarınız ve iş ortaklarınızla tanışabilirsiniz.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <Button
-                variant="primary"
-                onClick={() => navigate('/chapter-management')}
-                className="bg-red-600 hover:bg-red-500 text-white font-bold px-6 py-3 rounded-xl shadow-lg shadow-red-900/40"
-              >
-                Grupları Keşfet & Ziyaretçi Ol
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => navigate('/uyelik')}
-                className="border-slate-600 text-slate-200 hover:bg-slate-800 hover:text-white font-semibold px-6 py-3 rounded-xl"
-              >
-                Üyelik Paketleri
-              </Button>
-              {user && (
-                <Button
-                  variant="ghost"
-                  onClick={() => navigate('/dashboard')}
-                  className="text-slate-400 hover:text-white"
-                >
-                  Kontrol Paneline Git
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
+        </article>
+        <nav aria-label="E4N bağlantıları" className="flex flex-wrap gap-x-6 text-sm font-medium text-red-800">
+          <Link className="inline-flex min-h-11 items-center underline" to="/kapali-gruplar">Grupları keşfet</Link>
+          <Link className="inline-flex min-h-11 items-center underline" to="/uyelik">Üyelik paketleri</Link>
+        </nav>
       </div>
     </div>
   );

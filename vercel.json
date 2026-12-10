@@ -51,6 +51,30 @@
       "destination": "/_app"
     },
     {
+      "source": "/register",
+      "destination": "/_app"
+    },
+    {
+      "source": "/signup",
+      "destination": "/_app"
+    },
+    {
+      "source": "/auth/sign-up",
+      "destination": "/_app"
+    },
+    {
+      "source": "/ziyaretci-ol",
+      "destination": "/_app"
+    },
+    {
+      "source": "/basvuru",
+      "destination": "/_app"
+    },
+    {
+      "source": "/degerlendirme",
+      "destination": "/_app"
+    },
+    {
       "source": "/membership/activate",
       "destination": "/_app"
     },
@@ -60,6 +84,14 @@
     },
     {
       "source": "/checkout/review",
+      "destination": "/_app"
+    },
+    {
+      "source": "/degerlendirme-basvurusu",
+      "destination": "/_app"
+    },
+    {
+      "source": "/ziyaretci-basvurusu",
       "destination": "/_app"
     },
     {
@@ -91,11 +123,11 @@
       "destination": "/_app"
     },
     {
-      "source": "/messages",
+      "source": "/revenue-entry",
       "destination": "/_app"
     },
     {
-      "source": "/revenue-entry",
+      "source": "/messages",
       "destination": "/_app"
     },
     {
@@ -116,6 +148,10 @@
     },
     {
       "source": "/lms/course/:id",
+      "destination": "/_app"
+    },
+    {
+      "source": "/lms/egitim/:courseId",
       "destination": "/_app"
     },
     {
@@ -148,6 +184,10 @@
     },
     {
       "source": "/admin/membership-records",
+      "destination": "/_app"
+    },
+    {
+      "source": "/admin/membership-journey",
       "destination": "/_app"
     },
     {
@@ -192,6 +232,10 @@
     },
     {
       "source": "/admin/subscriptions",
+      "destination": "/_app"
+    },
+    {
+      "source": "/admin/membership-orientation",
       "destination": "/_app"
     },
     {
@@ -310,7 +354,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https: http: https://www.facebook.com; connect-src 'self' https://*.supabase.co https://www.google-analytics.com https://stats.g.doubleclick.net https://connect.facebook.net https://www.facebook.com https://*.run.app https://*.on.aws; frame-src 'self' https://chat.whatsapp.com https://www.youtube.com https://*.facebook.com https://*.doubleclick.net;"
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https: http: https://www.facebook.com; connect-src 'self' https://*.supabase.co https://www.google-analytics.com https://stats.g.doubleclick.net https://connect.facebook.net https://www.facebook.com https://*.run.app https://*.on.aws; media-src 'self' https:; frame-src 'self' https://chat.whatsapp.com https://www.youtube.com https://*.facebook.com https://*.doubleclick.net;"
         }
       ]
     },
@@ -369,6 +413,60 @@
       ]
     },
     {
+      "source": "/register",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/signup",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/auth/sign-up",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/ziyaretci-ol",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/basvuru",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/degerlendirme",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
       "source": "/membership/activate",
       "headers": [
         {
@@ -388,6 +486,24 @@
     },
     {
       "source": "/checkout/review",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/degerlendirme-basvurusu",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/ziyaretci-basvurusu",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -459,7 +575,7 @@
       ]
     },
     {
-      "source": "/messages",
+      "source": "/revenue-entry",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -468,7 +584,7 @@
       ]
     },
     {
-      "source": "/revenue-entry",
+      "source": "/messages",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -514,6 +630,15 @@
     },
     {
       "source": "/lms/course/:id",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/lms/egitim/:courseId",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -586,6 +711,15 @@
     },
     {
       "source": "/admin/membership-records",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/admin/membership-journey",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -685,6 +819,15 @@
     },
     {
       "source": "/admin/subscriptions",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/admin/membership-orientation",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -953,43 +1096,13 @@
       "statusCode": 301
     },
     {
-      "source": "/register",
-      "destination": "/auth/register",
-      "statusCode": 301
-    },
-    {
       "source": "/signin",
       "destination": "/auth/login",
       "statusCode": 301
     },
     {
-      "source": "/signup",
-      "destination": "/auth/register",
-      "statusCode": 301
-    },
-    {
       "source": "/auth/sign-in",
       "destination": "/auth/login",
-      "statusCode": 301
-    },
-    {
-      "source": "/auth/sign-up",
-      "destination": "/auth/register",
-      "statusCode": 301
-    },
-    {
-      "source": "/ziyaretci-ol",
-      "destination": "/ziyaretci-basvurusu",
-      "statusCode": 301
-    },
-    {
-      "source": "/basvuru",
-      "destination": "/ziyaretci-basvurusu",
-      "statusCode": 301
-    },
-    {
-      "source": "/degerlendirme",
-      "destination": "/ziyaretci-basvurusu",
       "statusCode": 301
     },
     {
@@ -1155,22 +1268,6 @@
     {
       "source": "/is-agi-rehberi/:slug",
       "destination": "/blog/:slug",
-      "statusCode": 301
-    },
-    {
-      "source": "/degerlendirme-basvurusu",
-      "destination": "/ziyaretci-basvurusu",
-      "has": [
-        {
-          "type": "query",
-          "key": "refId"
-        }
-      ],
-      "statusCode": 301
-    },
-    {
-      "source": "/degerlendirme-basvurusu",
-      "destination": "/auth/register",
       "statusCode": 301
     }
   ],

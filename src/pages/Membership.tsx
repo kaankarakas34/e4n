@@ -7,14 +7,16 @@ import { Button } from '../shared/Button';
 import { Check, Shield, Zap } from 'lucide-react';
 import { MembershipPlan } from '../types';
 import { PaymentModal } from '../components/PaymentModal';
-import { api } from '../api/api';
+import { MembershipOfferCheckout } from '../components/MembershipOfferCheckout';
+import { api, type MembershipOfferState } from '../api/api';
 
 export function MembershipPage() {
     const navigate=useNavigate();
-    const { user } = useAuthStore();
+    const { user, token, updateUser } = useAuthStore();
     const [record, setRecord] = useState<{ id: string; subscription_plan?: string | null; subscription_end_date?: string | null; account_status?: string | null } | null>(null);
     const [readState, setReadState] = useState<{ userId?: string; loading: boolean; error: string | null }>({ loading: true, error: null });
     const [retry, setRetry] = useState(0);
+    const [offerState, setOfferState] = useState<MembershipOfferState | null>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -22,8 +24,10 @@ export function MembershipPage() {
         setRecord(null);
         setReadState({ userId, loading: true, error: null });
         if (!userId) return () => { cancelled = true; };
-        api.getMe().then(data => {
-            if (cancelled) return;
+        setOfferState(null);
+        Promise.all([api.getMe(token ?? undefined), api.getMembershipOffer()]).then(([data, offer]) => {
+            const session = useAuthStore.getState();
+            if (cancelled || session.user?.id !== userId || session.token !== token) return;
             if (!data || data.id !== userId ||
                 (data.subscription_plan != null && typeof data.subscription_plan !== 'string') ||
                 (data.subscription_end_date != null && typeof data.subscription_end_date !== 'string') ||
@@ -31,6 +35,15 @@ export function MembershipPage() {
                 throw new Error('Invalid own profile response');
             }
             setRecord({ id: data.id, subscription_plan: data.subscription_plan, subscription_end_date: data.subscription_end_date, account_status: data.account_status });
+            if (offer.mode === 'offer' && offer.offer?.activation_status === 'NEW_MEMBER' && data.account_status === 'ACTIVE') {
+                const subscriptionPlan = data.subscription_plan ?? undefined;
+                const subscriptionEnd = data.subscription_end_date ?? undefined;
+                if (session.user.account_status !== 'ACTIVE' || session.user.subscription_plan !== subscriptionPlan
+                    || session.user.subscription_end_date !== subscriptionEnd) {
+                    updateUser({ account_status: 'ACTIVE', subscription_plan: subscriptionPlan, subscription_end_date: subscriptionEnd });
+                }
+            }
+            setOfferState(offer);
             setReadState({ userId, loading: false, error: null });
         }).catch(() => {
             if (cancelled) return;
@@ -38,7 +51,7 @@ export function MembershipPage() {
             setReadState({ userId, loading: false, error: 'Üyelik bilgileri yüklenemedi.' });
         });
         return () => { cancelled = true; };
-    }, [user?.id, retry]);
+    }, [user?.id, token, retry, updateUser]);
 
     const readReady = readState.userId === user?.id && !readState.loading;
     const ownRecord = readReady && !readState.error && record?.id === user?.id ? record : null;
@@ -143,6 +156,21 @@ export function MembershipPage() {
     };
 
     if (!user) return <div className="p-8 text-center text-gray-600">Lütfen giriş yapın.</div>;
+    const reload = () => setRetry(value => value + 1);
+    if (!readReady || !offerState) {
+        return <main className="max-w-3xl mx-auto p-8">
+            {readReady && readState.error ? (
+                <div role="alert"><p>{readState.error}</p><Button onClick={reload}>Tekrar dene</Button></div>
+            ) : <p role="status">Üyelik durumu yükleniyor…</p>}
+        </main>;
+    }
+    if (offerState.mode === 'offer') {
+        return <MembershipOfferCheckout key={offerState.offer?.id ?? offerState.visitRight?.id ?? user.id}
+            offer={offerState.offer} visitRight={offerState.visitRight} offerClosed={offerState.offerClosed}
+            blockedPayment={offerState.blockedPayment} pendingPayment={offerState.pendingPayment}
+            failedInvoiceId={offerState.failedInvoiceId} checkoutPaused={offerState.checkoutPaused}
+            userId={user.id} onUpdated={reload} />;
+    }
 
     return (
         <div className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">

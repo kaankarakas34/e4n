@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ExamRunner, ExamRunnerExam, ExamRunnerResult } from '../components/lms/ExamRunner';
+import { ExamRunner, ExamRunnerExam, ExamRunnerResult, type ExamRunnerAnswers } from '../components/lms/ExamRunner';
 import { api } from '../api/api';
 import { Button } from '../shared/Button';
 import { Card, CardContent } from '../shared/Card';
@@ -82,7 +82,7 @@ export function CourseViewer() {
     const activeLesson = lessons.find(l => l.id === activeLessonId) || lessons[0];
     const activeExam = exams.find(e => e.id === activeExamId) || null;
 
-    const submitAttempt = async (answers: Record<string, string>): Promise<ExamRunnerResult> => {
+    const submitAttempt = async (answers: ExamRunnerAnswers): Promise<ExamRunnerResult> => {
         if (!activeExam) throw new Error('No active exam');
         const res = await api.lmsSubmitAttempt(activeExam.id, { answers });
         return { score: Number(res.score), passed: Boolean(res.passed), pass_score: Number(res.pass_score) };

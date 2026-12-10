@@ -14,6 +14,7 @@ const visitorId='10000000-0000-4000-8000-000000000005';
 let row,visitor,dbRole='ADMIN',readsFail=false;
 const client={release(){},async query(sql,values=[]){
   if(sql.startsWith('BEGIN')||sql==='COMMIT'||sql==='ROLLBACK')return {rows:[]};
+  if(sql.startsWith('ALTER TABLE visitors')||sql.trimStart().startsWith('DO $$'))return {rows:[]};
   if(sql.startsWith('SELECT role FROM users'))return {rows:dbRole?[{role:dbRole}]:[]};
   if(sql.startsWith('SELECT id, name, email, phone'))return {rowCount:1,rows:[{id:member,name:'Ayşe Test',email:'ayse@example.invalid',company:'Test Şirketi',phone:'555',profession:'Mimar',account_status:'ACTIVE'}]};
   if(sql.startsWith('SELECT id, name FROM groups'))return {rowCount:1,rows:[{id:group,name:'Test Grubu'}]};
@@ -35,20 +36,40 @@ const client={release(){},async query(sql,values=[]){
 }};
 const pool={connect:async()=>client};
 const app=express();app.use(express.json());
-const authenticateToken=(req,res,next)=>{if(!req.headers.authorization)return res.sendStatus(401);req.user={id:req.headers.authorization==='Bearer member'?member:owner};next();};
+const authenticateToken=(req,res,next)=>{if(!req.headers.authorization)return res.sendStatus(401);const isMember=req.headers.authorization==='Bearer member';req.user={id:isMember?member:owner,role:isMember?'MEMBER':'ADMIN'};next();};
 const source=readFileSync(new URL('../src/index.js',import.meta.url),'utf8');
 const start=source.indexOf("app.post('/api/user/request-visitor',");
 const end=source.indexOf('// Group Aggregate Stats',start);
-vm.runInNewContext(source.slice(start,end),{app,pool,authenticateToken,Date});
+vm.runInNewContext(source.slice(start,end),{app,pool,authenticateToken,Date,membershipPilotEnabled:()=>false});
 const publicStart=source.indexOf("app.post('/api/visitors/apply',");
 const publicEnd=source.indexOf("app.get(['/api/admin/public-visitors'",publicStart);
 vm.runInNewContext(source.slice(publicStart,publicEnd),{app,pool,Date});
+let pilotMode = false;
+const legacyStatusStart = source.indexOf("app.put('/api/admin/public-visitors/:id/status',");
+const legacyStatusEnd = source.indexOf('\napp.', legacyStatusStart + 1);
+const legacyInviteStart = source.indexOf("app.post('/api/admin/visitors/:id/send-membership-invite',");
+const legacyInviteEnd = source.indexOf('// Delete Visitor from Group', legacyInviteStart);
+vm.runInNewContext(source.slice(legacyStatusStart,legacyStatusEnd),
+  {app,pool,authenticateToken,membershipPilotEnabled:()=>pilotMode});
+vm.runInNewContext(source.slice(legacyInviteStart,legacyInviteEnd),
+  {app,pool,authenticateToken,membershipPilotEnabled:()=>pilotMode});
 installAdminVisitorQueue(app,{pool,authenticateToken});
 const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
 const base='http://127.0.0.1:'+server.address().port;
 const call=(url,method='GET',body,token='admin')=>fetch(base+url,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
 try{
   assert.equal((await call('/api/visitors/apply','POST',{source:'free_member_visitor'},null)).status,400,'Public form must not impersonate member group requests');
+  const retired = await call('/api/visitors/apply','POST',{source:'on_degerlendirme'},null);
+  assert.equal(retired.status,410);
+  assert.equal((await retired.json()).code,'LEGACY_MEMBERSHIP_ENTRY_RETIRED');
+  pilotMode = true;
+  const conversion = await call('/api/admin/public-visitors/'+id+'/status','PUT',{status:'CONVERTED',group_id:group});
+  assert.equal(conversion.status,409);
+  assert.equal((await conversion.json()).code,'MEMBERSHIP_JOURNEY_REQUIRED');
+  const invite = await call('/api/admin/visitors/'+visitorId+'/send-membership-invite','POST',{});
+  assert.equal(invite.status,409);
+  assert.equal((await invite.json()).code,'MEMBERSHIP_JOURNEY_REQUIRED');
+  pilotMode = false;
   const created=await call('/api/user/request-visitor','POST',{groupId:group,notes:'İlk toplantınızı ziyaret etmek istiyorum.'},'member');
   assert.equal(created.status,201);const result=await created.json();assert.equal(result.request.status,'PENDING');assert.ok(!result.message.includes('davetiyesi'));assert.equal(visitor.group_id,group);
   row.form_data.token='must-not-leak';row.form_data.payment_status='PAID';

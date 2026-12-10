@@ -20,6 +20,7 @@ type LoginFormData = z.infer<typeof loginSchema>;
 export function Login() {
   const navigate = useNavigate();
   const location = useLocation();
+  const loginState = location.state as { registrationEmail?: unknown; from?: string } | null;
   const { login, isLoading, error, clearError } = useAuthStore();
 
   const {
@@ -28,12 +29,13 @@ export function Login() {
     formState: { errors },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
+    defaultValues: { email: typeof loginState?.registrationEmail === 'string' ? loginState.registrationEmail : '', password: '' },
   });
 
   const onSubmit = async (data: LoginFormData) => {
     try {
-      await login(data.email.trim(), data.password.trim());
-      const from = (location.state as any)?.from || '/dashboard';
+      await login(data.email.trim(), data.password);
+      const from = loginState?.from || '/dashboard' + location.search;
       navigate(from, { replace: true });
     } catch (error) {
       console.error('Login failed:', error);

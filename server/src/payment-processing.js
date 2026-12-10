@@ -1,5 +1,8 @@
+import { membershipPilotEnabled } from './membership-pilot.js';
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
+import { beginGroupMutation } from './group-capacity.js';
+import { activatePaidOffer } from './membership-offers.js';
 
 export const validInvoice = value => typeof value === 'string' && /^[a-zA-Z0-9-]{1,255}$/.test(value);
 export const validRequestKey = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -136,21 +139,40 @@ export function installPaymentProcessing(app, { pool, secret, generateHash, onEv
   const reconcile = async invoice => {
     const before = (await pool.query('SELECT * FROM payment_transactions WHERE merchant_oid=$1',[invoice])).rows[0];
     if (!before) throw fail('İşlem kaydı bulunamadı.',404);
-    if (paid(before.status)) return before;
-    const provider = await checkSipay(before,generateHash);
+    const offerPayment = Boolean(before.membership_offer_id);
+    if (paid(before.status) && !offerPayment) return before;
+    const provider = paid(before.status) ? 'SUCCESS' : await checkSipay(before,generateHash);
     if (provider === 'PENDING') return before;
     const client = await pool.connect(); let changed = false;
     let row;
     try {
-      await client.query('BEGIN');
+      if (offerPayment) await beginGroupMutation(client);
+      else await client.query('BEGIN');
       row = (await client.query('SELECT * FROM payment_transactions WHERE merchant_oid=$1 FOR UPDATE',[invoice])).rows[0];
       if (!row) throw fail('İşlem kaydı bulunamadı.',404);
+      if (row.membership_offer_id !== before.membership_offer_id) throw fail('Ödeme teklifi doğrulama sırasında değişti.');
+      let activation;
       if (!paid(row.status)) {
         if (cents(row.amount) !== cents(before.amount) || row.action_type !== before.action_type
           || row.user_id !== before.user_id || JSON.stringify(row.action_data) !== JSON.stringify(before.action_data)) throw fail('İşlem doğrulama sırasında değişti.');
-        if (provider === 'SUCCESS') { await applyAction(client,row); changed = true; }
-        row = (await client.query('UPDATE payment_transactions SET status=$1,updated_at=NOW() WHERE merchant_oid=$2 RETURNING *',[provider,invoice])).rows[0];
+        const needsMembershipReview = provider === 'SUCCESS' && row.action_type === 'membership'
+          && !offerPayment && membershipPilotEnabled();
+        if (needsMembershipReview) {
+          row = (await client.query(`UPDATE payment_transactions
+            SET status=$1,updated_at=now(),membership_review_at=now() WHERE merchant_oid=$2 RETURNING *`,
+          [provider, invoice])).rows[0];
+        } else {
+          if (provider === 'SUCCESS') {
+            if (offerPayment) activation = await activatePaidOffer(client, row);
+            else await applyAction(client,row);
+            changed = true;
+          }
+          row = (await client.query('UPDATE payment_transactions SET status=$1,updated_at=NOW() WHERE merchant_oid=$2 RETURNING *',[provider,invoice])).rows[0];
+        }
+      } else if (offerPayment) {
+        activation = await activatePaidOffer(client, row);
       }
+      if (activation) row.membershipActivation = activation;
       await client.query('COMMIT');
     } catch (error) { await client.query('ROLLBACK'); throw error; }
     finally { client.release(); }
@@ -160,7 +182,14 @@ export function installPaymentProcessing(app, { pool, secret, generateHash, onEv
     }
     return row;
   };
-  const publicStatus = row => ({ invoice_id: row.merchant_oid, status: row.status, amount: Number(row.amount), action_type: row.action_type });
+  const publicStatus = row => ({
+    invoice_id: row.merchant_oid,
+    status: row.membership_review_at || row.membershipActivation?.status === 'BLOCKED' ? 'PENDING' : row.status,
+    amount: Number(row.amount),
+    action_type: row.action_type,
+    ...(row.membershipActivation && { membershipActivation: row.membershipActivation, paymentVerified: true }),
+    ...(row.membership_review_at && { membershipReviewRequired: true, paymentVerified: true }),
+  });
   app.post('/api/payment/status', async (req,res) => {
     try {
       const { invoiceId, receiptToken } = req.body;
@@ -181,8 +210,9 @@ export function installPaymentProcessing(app, { pool, secret, generateHash, onEv
     try {
       if (!validInvoice(invoice)) throw fail('Geçersiz işlem.',400);
       const row = await reconcile(invoice);
-      status=paid(row.status)?'success':row.status==='FAILED'?'fail':'pending';
-      if(status==='fail')message='Ödeme sağlayıcısı işlemi başarısız olarak doğruladı.';
+      status=paid(row.status)&&!row.membership_review_at&&row.membershipActivation?.status!=='BLOCKED'?'success':row.status==='FAILED'?'fail':'pending';
+      if(row.membership_review_at)message='Ödemeniz doğrulandı. Üyelik işlemi yönetim incelemesi bekliyor.';
+      else if(status==='fail')message='Ödeme sağlayıcısı işlemi başarısız olarak doğruladı.';
     } catch(error) { http=error.status || 502; }
     const payload=JSON.stringify({status,invoice_id:validInvoice(invoice)?invoice:null,message}).replace(/</g,'\\u003c');
     res.status(http).type('html').send(`<html><body><script>if(window.opener)window.opener.postMessage(${payload},"*");window.close();</script></body></html>`);

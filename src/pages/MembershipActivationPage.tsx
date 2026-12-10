@@ -870,7 +870,7 @@ export function MembershipActivationPage({ defaultTab }: MembershipActivationPag
                             onClick={() => openDoc('H')}
                             className="text-xs font-bold text-blue-600 hover:text-blue-800 underline inline-flex items-center gap-1"
                           >
-                            9 sekmelik üye rehberini incele ↗
+                            Üye rehberini incele ↗
                           </button>
                           <Link
                             to="/rehber"

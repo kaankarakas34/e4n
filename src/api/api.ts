@@ -2,8 +2,333 @@ import { emailService } from '../services/emailService';
 import {cmsPayload,cmsResult,cmsError} from './blogCms';
 import type {CmsBlog,CmsOptions} from './blogCms';
 import type {UserDetailSnapshot} from './userDetail';
+import type { MembershipDegreeId } from '../config/membershipDegrees';
+import type { MembershipIntroRole } from '../config/membershipIntroRoles';
+import type { BusinessDnaAnswers, MemberBusinessProfile } from '../data/businessDnaData';
 export const profileFields = ['name','profession','phone','city','website','bio','linkedin_profile','company','tax_number','tax_office','billing_address'] as const;
 export type ProfilePatch = Partial<Record<typeof profileFields[number],string|null>>;
+export type OfferPlan = '4_MONTHS' | '8_MONTHS' | '12_MONTHS';
+export type MembershipPaymentSummary = {
+  invoiceId: string;
+  groupName: string;
+  plan: OfferPlan;
+  amount: number;
+};
+export type PendingMembershipPayment = MembershipPaymentSummary & { canCheck: boolean };
+export type MembershipOffer = {
+  id: string;
+  group_name: string;
+  prices: Record<OfferPlan, number>;
+  terms_version: string;
+  terms_text: string;
+  expires_at: string;
+  accepted_at: string | null;
+  activation_status: 'NEW_MEMBER' | 'BLOCKED' | null;
+};
+export type MembershipVisitRight = {
+  id: string;
+  group_name: string;
+  booked_date: string | null;
+  visited_at: string | null;
+  visit_status: string | null;
+  dates: string[];
+  meeting_time: string | null;
+  last_closed_visit_id?: string;
+  last_closed_visit_status?: 'NO_SHOW' | 'CANCELLED';
+};
+export type MembershipJourneyStatus = 'BOOKING_REQUIRED' | 'VISIT_SCHEDULED' | 'VISIT_CONFIRMATION'
+  | 'VISIT_NO_SHOW' | 'MEMBERSHIP_DECISION' | 'OFFER_PENDING' | 'OFFER_ENDED' | 'PAYMENT_REQUIRED'
+  | 'PAYMENT_PENDING' | 'PAYMENT_FAILED' | 'PAYMENT_CONFIRMED' | 'ACTIVATION_BLOCKED' | 'NEW_MEMBER' | 'MEMBER';
+export type MembershipJourneyEvent = 'INTRO_REQUESTED' | 'INTRO_APPOINTMENT_SCHEDULED' | 'VISIT_RIGHT_GRANTED' | 'VISIT_SCHEDULED' | 'VISIT_CONFIRMED'
+  | 'VISIT_NO_SHOW' | 'VISIT_CANCELLED' | 'OFFER_ISSUED' | 'OFFER_ACCEPTED' | 'OFFER_ENDED' | 'PAYMENT_STARTED'
+  | 'PAYMENT_FAILED' | 'PAYMENT_CONFIRMED' | 'ACTIVATION_BLOCKED' | 'NEW_MEMBER'
+  | 'FIRST_MEETING_SCHEDULED' | 'FIRST_MEETING_COMPLETED' | 'FOLLOW_UP_SCHEDULED' | 'FOLLOW_UP_COMPLETED'
+  | 'ORIENTATION_VIDEOS_DECLARED' | 'RULES_ACCEPTED' | 'CHAIR_REVIEW_NOTIFIED' | 'MEMBER';
+export type MembershipFunnel = {
+  startsAt: string;
+  totals: Record<'granted' | 'booked' | 'visited' | 'offered' | 'accepted' | 'paid' | 'activated' | 'approved', number>;
+};
+export type MembershipJourneyPage = { enabled: false } | {
+  enabled: true;
+  rows: Array<{
+    id: string;
+    name: string;
+    status: MembershipJourneyStatus;
+    offerId: string | null;
+    reviewOfferId?: string;
+    visitActionId?: string;
+    activationReason: string | null;
+    events: Array<{ kind: MembershipJourneyEvent; at: string | null; scheduledFor?: string; scheduledUntil?: string;
+      paymentAttempt?: number; followUp?: number; introConfirmed?: boolean; note?: string }>;
+    orientationVideos?: { declared: number; required: number };
+    openSupport?: { count: number; userId: string };
+  }>;
+  next: string | null;
+  funnel?: MembershipFunnel;
+};
+export type MembershipIntroTask = {
+  id: string;
+  group_id: string;
+  group_name: string;
+  assignee_id: string | null;
+  assignee_name?: string | null;
+  assignee_role?: MembershipIntroRole | null;
+  member_name: string;
+  scheduled_for: string | null;
+  completed_at: string | null;
+  training_contributor_id: string | null;
+  pending_followups: number;
+};
+export type MembershipIntroTaskStatus = 'TO_PLAN' | 'SCHEDULED' | 'TO_RECORD' | 'COMPLETED';
+export type MembershipIntroSchedule = { hostId: string; startAt: string; phoneConfirmed: true };
+export type MembershipIntroMeeting = {
+  id: string;
+  host_name: string | null;
+  scheduled_for: string;
+  completed_at: string | null;
+  scheduled_by_name: string | null;
+  completed_by_name: string | null;
+  training_contributor_name: string | null;
+};
+export type MembershipIntroDetail = {
+  task: MembershipIntroTask & {
+    member_id: string;
+    email: string | null;
+    phone: string | null;
+    company: string | null;
+    city: string | null;
+    profession: string;
+    business_profile: { status?: string; answers?: Record<string, unknown> } | null;
+    orientation_closed: boolean;
+  };
+  coordinatorId: string | null;
+  hosts: Array<{ id: string; name: string }>;
+  firstMeeting: MembershipIntroMeeting | null;
+  followUps: MembershipIntroMeeting[];
+};
+export type MembershipTrainingContribution = { count: number; lastCompletedAt: string | null };
+export type MembershipBadge = { id: string; title: string; earnedAt: string | null };
+export type HeadlessLmsCourse = {
+  id?: string;
+  title: string;
+  description: string;
+  modules: { id: string; title: string }[];
+};
+export type HeadlessLmsLessonLink = { id: string; title: string; completed: boolean };
+export type HeadlessLmsLessonDocument = { id: string; title: string; filename: string };
+export type HeadlessLmsCourseProgram = {
+  title: string;
+  description: string;
+  resumeLessonId: string | null;
+  exams: (HeadlessLmsCourseOption & { lastResult: Pick<HeadlessLmsExamResult, 'score' | 'passed' | 'creditStatus'> | null })[];
+  modules: { id: string; title: string; lessons: HeadlessLmsLessonLink[] }[];
+};
+export type HeadlessLmsLesson = {
+  id: string;
+  title: string;
+  canComplete: boolean;
+  blocks: Array<
+    { type: 'paragraph' | 'heading' | 'quote' | 'code'; text: string } |
+    { type: 'list' | 'ordered-list'; items: string[] }
+  >;
+  resources: { url: string; label: string }[];
+  videos: { url: string; playback: OrientationVideoPlayback }[];
+  documents: HeadlessLmsLessonDocument[];
+};
+export type HeadlessLmsCourseOption = { id: string; title: string };
+export type HeadlessLmsExamCreditStatus = 'earned' | 'recorded' | 'review';
+export type HeadlessCeuReview = { id: string; memberName: string; title: string; courseTitle: string; score: number; submittedAt: string };
+export type HeadlessCeuReviewDetail = HeadlessCeuReview & {
+  sourceTitle: string | null;
+  attempts: { score: number | null; recordedAt: string | null }[];
+  creditCandidates: { title: string; hours: string; recordedAt: string | null }[];
+  achievementCandidates: { title: string; recordedAt: string | null }[];
+};
+export type HeadlessLmsExamResult = { score: number; passed: boolean; pass_score: number; creditStatus?: HeadlessLmsExamCreditStatus };
+export type HeadlessLmsExamGrading = 'legacy' | 'all';
+export type HeadlessLmsExam = HeadlessLmsCourseOption & {
+  pass_score: number;
+  durationMinutes: number | null;
+  ceuEnabled: boolean;
+  attempt: { id: string; remainingMs: number } | null;
+  expired: boolean;
+  questions: { id: string; question_text: string; options: string[]; multiple?: boolean }[];
+};
+export type HeadlessLmsLessonFormat = 'text' | 'structured';
+export type HeadlessLmsDraftLesson = {
+  id: string; title: string; revision: string; content: string | null; format: HeadlessLmsLessonFormat;
+  videoUrl: string | null;
+  previewable: boolean;
+  documents: HeadlessLmsLessonDocument[];
+};
+export type HeadlessLmsCourseDraft = HeadlessLmsCourseOption & {
+  description: string;
+  publicationState: 'ready' | 'empty' | 'incomplete_import';
+  versionCopy: { sourceId: string; sourceTitle: string; complete: boolean } | null;
+  exams: (HeadlessLmsCourseOption & { pass_score: number; durationMinutes: number | null; multiGrading: HeadlessLmsExamGrading | null; ceuEnabled: boolean })[];
+  modules: { id: string; title: string; lessons: HeadlessLmsDraftLesson[] }[];
+};
+export type HeadlessLmsMigrationReport = {
+  title: string;
+  fingerprint: string;
+  exams: number;
+  examChoices: (HeadlessLmsCourseOption & { questionCount: number; multiQuestionCount: number; canCopy: boolean })[];
+  attempts: number;
+  enrollments: number;
+  transferableLessons: number;
+  lessons: { id: string; title: string; transferable: number; total: number; review: number }[];
+};
+export type LearningHistoryRecord = { id: string; title: string; occurredAt: string | null } & (
+  | { kind: 'enrollment' }
+  | { kind: 'exam'; courseTitle: string; completed: boolean; score: number | null; passed: boolean | null }
+  | { kind: 'ceu'; hours: string | null }
+);
+export type LearningHistoryPage = { enabled: false }
+  | { enabled: true; records: LearningHistoryRecord[]; nextCursor: string | null };
+export type HeadlessLmsAssignmentScope = 'group' | 'member';
+export type HeadlessLmsAssignmentTarget = { id: string; name: string; context: string | null };
+export type HeadlessLmsAssignment = {
+  id: string;
+  scope: HeadlessLmsAssignmentScope;
+  courseId: string;
+  courseTitle: string;
+  targetName: string;
+};
+export type HeadlessLmsCourseSelection = { enabled: false } | {
+  enabled: true;
+  selectedCourseId: string | null;
+  selectedCourseTitle: string | null;
+  courses: HeadlessLmsCourseOption[];
+  hasNext: boolean;
+};
+export type HeadlessLmsVersionHistory = { enabled: false } | {
+  enabled: true;
+  course: HeadlessLmsCourseOption;
+  isCommon: boolean;
+  source: HeadlessLmsCourseOption | null;
+  successors: { id: string; title: string | null; status: 'draft' | 'published' | 'unavailable'; copyComplete: boolean; createdAt: string }[];
+  hasNext: boolean;
+  progress: { eligibleMembers: number; membersWithLessonProgress: number; membersWithExamResults: number };
+};
+export type HeadlessLmsVersionField = 'title' | 'content' | 'order' | 'visibility' | 'completion';
+export type HeadlessLmsVersionChange = { lessonId: string; title: string; moduleTitle: string } & (
+  { status: 'added'; addedDocuments: string[] }
+  | { status: 'updated'; fields: HeadlessLmsVersionField[]; previousTitle: string | null; addedDocuments: string[]; removedDocuments: string[] }
+  | { status: 'sourceOnly' }
+);
+export type HeadlessLmsVersionComparison = { enabled: false } | {
+  enabled: true;
+  source: HeadlessLmsCourseOption;
+  target: HeadlessLmsCourseOption;
+  counts: { added: number; updated: number; sourceOnly: number; unchanged: number };
+  changes: HeadlessLmsVersionChange[];
+  hasNext: boolean;
+};
+export type OrientationVideoPlayback = { type: 'video' | 'youtube'; src: string };
+export type MembershipDegreeReviewMember = {
+  offerId: string;
+  name: string;
+  groupName: string;
+  trainingContribution: MembershipTrainingContribution;
+} & (
+  { status: 'NEW_MEMBER'; degree: null; approvedAt: null } |
+  { status: 'MEMBER'; degree: MembershipDegreeId; approvedAt: string }
+);
+export type MembershipDegreeReviewPage = { enabled: false } | {
+  enabled: true;
+  members: MembershipDegreeReviewMember[];
+  nextCursor: string | null;
+};
+export type MembershipOrientation = {
+  status: 'NEW_MEMBER' | 'MEMBER';
+  degree: MembershipDegreeId | null;
+  approvedAt: string | null;
+  groupName: string;
+  assignedName: string | null;
+  assignedRole?: MembershipIntroRole | null;
+  firstBirebirId?: string | null;
+  firstBirebirAt: string | null;
+  firstBirebirHostName?: string | null;
+  firstBirebirAwaitingRecord?: boolean;
+  firstBirebirCompletedAt: string | null;
+  nextBirebir?: { id?: string; startsAt: string; hostName: string } | null;
+  completedBirebirs: number;
+  profileCompleted: boolean;
+  profileStatus: MemberBusinessProfile['status'];
+  nextGroupDate: string | null;
+  nextGroupTime: string | null;
+  trainingContribution?: MembershipTrainingContribution;
+  badges?: MembershipBadge[];
+  program: null | {
+    version: string;
+    minimumBirebirs: number;
+    canStudy: boolean;
+    rulesText: string | null;
+    rulesAcceptedAt: string | null;
+    videos: Array<{ id: string; title: string; courseTitle: string; lessonTitle: string; url: string | null;
+      declaredWatchedAt: string | null; playback?: OrientationVideoPlayback }>;
+  };
+};
+export type OrientationReview = { id: string; group_id: string; group_name: string; member_name: string };
+export type OrientationReviewPage = { enabled: boolean; reviews: OrientationReview[]; next: string | null };
+export type OrientationReviewDetail = {
+  memberName: string;
+  groupId: string;
+  groupName: string;
+  approvedAt: string | null;
+  reviewRevision: string | null;
+  feedbackContacts: Array<{ id: string; email: string | null; phone?: string | null }>;
+  evidence: {
+    firstBirebirCompletedAt: string | null;
+    partners: Array<{ id: string; name: string; completed_at: string }>;
+    profileCompleted: boolean;
+    profileStatus?: MemberBusinessProfile['status'];
+    version: string | null;
+    minimumBirebirs: number | null;
+    videos: Array<{ id: string; title: string; declaredWatchedAt: string | null }>;
+    rulesAcceptedAt: string | null;
+    rulesText?: string | null;
+    feedbackReviewed?: boolean;
+    ready: boolean;
+  };
+};
+export type OrientationProgramAdmin = {
+  enabled: false;
+} | {
+  enabled: true;
+  program: {
+    version: string; published_at: string; minimum_birebirs: number; rules_text: string;
+    videos: Array<{ id: string; title: string }>;
+  } | null;
+  materials: Array<{ id: string; title: string; course_title: string; lesson_title: string; source?: 'headless' }>;
+  headlessUnavailable?: true;
+};
+export type MembershipOfferState = { mode: 'legacy' } | {
+  mode: 'offer'; offer: MembershipOffer | null; visitRight: MembershipVisitRight | null; offerClosed?: true; checkoutPaused?: true;
+  introRequest?: { requestedAt: string | null; localAppointment?: IntroAppointmentSlot };
+  blockedPayment?: MembershipPaymentSummary;
+  pendingPayment?: PendingMembershipPayment;
+  failedInvoiceId?: string;
+};
+type IntroAppointmentSlot = { startsAt: string; endsAt: string };
+const introEmailStates = ['PENDING', 'SENDING', 'RETRY', 'SENT', 'UNKNOWN'] as const;
+export type IntroEmailDelivery = typeof introEmailStates[number];
+export type LocalIntroAppointment = IntroAppointmentSlot & {
+  id: string; state: 'HELD' | 'SCHEDULED'; emailDelivery?: IntroEmailDelivery;
+  hostName?: string | null; creatorName?: string | null; cancellationPending?: boolean; meetUrl?: string | null;
+};
+export type LocalIntroAppointmentStatus = LocalIntroAppointment['state'] | 'UNPLANNED';
+export type IntroAppointmentCancellation = IntroAppointmentSlot & { id: string; emailDelivery: IntroEmailDelivery };
+export type VisitOfferStatus = 'OFFERED' | 'TERMS_ACCEPTED' | 'EXPIRED' | 'WITHDRAWN' | 'PAYMENT_REVIEW' | 'ACTIVATION_REVIEW' | 'ACTIVATED';
+type MembershipIntroQueueEntry = {
+  id: string; name: string; email: string; phone?: string | null; requestedAt: string; localAppointment?: LocalIntroAppointment | null;
+  appointmentStatus?: LocalIntroAppointmentStatus; appointmentGroupId?: string | null;
+  lastCancellation?: IntroAppointmentCancellation | null;
+};
+export type MembershipIntroQueue = { enabled: false } | {
+  enabled: true; requests: MembershipIntroQueueEntry[]; next: string | null;
+  localAppointmentPilot?: true; googleAppointments?: true;
+};
 export type ProfileSettings = Record<typeof profileFields[number],string|null> & {id:string;name:string;profession:string;ownerId:string;profileSettingsVersion:1;revision:string};
 export function validProfileSettings(v:any,owner:string):v is ProfileSettings {
   return !!v && uuid(owner) && v.profileSettingsVersion===1 && v.id===owner.toLowerCase() && v.ownerId===v.id
@@ -19,6 +344,42 @@ const profileOwner = (owner?:string) => {
 const profileError = () => new Error('Profil kayıt yanıtı doğrulanamadı. Güncel durumu kontrol edin.');
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 const nullableText=(v:unknown)=>v===null||typeof v==='string';
+const validTimestamp=(v:unknown):v is string=>typeof v==='string'&&Number.isFinite(Date.parse(v));
+const validPaymentReference = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-zA-Z0-9-]{1,255}$/.test(value);
+function validMembershipPaymentSummary(value: unknown): value is MembershipPaymentSummary {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const payment = value as Record<string, unknown>;
+  return validPaymentReference(payment.invoiceId) && typeof payment.groupName === 'string'
+    && typeof payment.plan === 'string' && ['4_MONTHS', '8_MONTHS', '12_MONTHS'].includes(payment.plan)
+    && typeof payment.amount === 'number' && Number.isFinite(payment.amount) && payment.amount > 0;
+}
+function validIntroQueueEntry(value: unknown): value is MembershipIntroQueueEntry {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  return uuid(row.id) && typeof row.name === 'string' && typeof row.email === 'string' && validTimestamp(row.requestedAt)
+    && (row.phone == null || typeof row.phone === 'string')
+    && (row.localAppointment == null || validLocalIntroAppointment(row.localAppointment))
+    && (row.appointmentGroupId == null || uuid(row.appointmentGroupId))
+    && (row.lastCancellation == null || (validIntroAppointmentSlot(row.lastCancellation)
+      && 'id' in row.lastCancellation && uuid(row.lastCancellation.id)
+      && 'emailDelivery' in row.lastCancellation
+      && introEmailStates.some(state => state === (row.lastCancellation as IntroAppointmentCancellation).emailDelivery)))
+    && (row.appointmentStatus === undefined || row.appointmentStatus === 'UNPLANNED'
+      || row.appointmentStatus === 'HELD' || row.appointmentStatus === 'SCHEDULED');
+}
+function validIntroAppointmentSlot(value: unknown): value is IntroAppointmentSlot {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  return validTimestamp(row.startsAt) && validTimestamp(row.endsAt) && Date.parse(row.startsAt) < Date.parse(row.endsAt);
+}
+function validLocalIntroAppointment(value: unknown): value is LocalIntroAppointment {
+  if (!validIntroAppointmentSlot(value)) return false;
+  return 'id' in value && uuid(value.id) && 'state' in value && (value.state === 'HELD' || value.state === 'SCHEDULED')
+    && (!('meetUrl' in value) || value.meetUrl === null
+      || (typeof value.meetUrl === 'string' && /^https:\/\/meet\.google\.com\/[a-z-]+$/i.test(value.meetUrl)))
+    && (!('emailDelivery' in value) || introEmailStates.some(state => state === value.emailDelivery));
+}
 export function validUserDetail(v:any,owner:string,target:string):v is UserDetailSnapshot {
   return !!v&&v.profileVersion===1&&uuid(owner)&&uuid(target)&&v.ownerId===owner.toLowerCase()&&v.id===target.toLowerCase()
     &&['GREEN','YELLOW','RED','GREY'].includes(v.performance_color)&&v.metricScope==='ALL_HISTORY'&&['name','full_name','email','role','performance_color'].every(k=>typeof v[k]==='string')
@@ -86,6 +447,113 @@ export const webCalendarTransport = {
   read: (from: string, to: string) => request(`/calendar/web?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
 };
 
+const headlessAuthoringPath = '/admin/membership/headless-authoring/courses';
+const headlessDraftPath = (courseId: string) => headlessAuthoringPath + '/' + encodeURIComponent(courseId);
+
+export const headlessLmsAuthoringApi = {
+  list(userId: string, page: number, search: string):
+    Promise<{ enabled: false } | { enabled: true; courses: HeadlessLmsCourseOption[]; hasNext: boolean }> {
+    return request(headlessAuthoringPath + '?' + new URLSearchParams({ page: String(page), search }), undefined, false, userId);
+  },
+  read(userId: string, courseId: string): Promise<{ enabled: false } | { enabled: true; course: HeadlessLmsCourseDraft }> {
+    return request(headlessDraftPath(courseId), undefined, false, userId);
+  },
+  readLessonPreview(userId: string, courseId: string, lessonId: string):
+    Promise<{ enabled: false } | { enabled: true; lesson: Omit<HeadlessLmsLesson, 'documents'> }> {
+    const path = headlessDraftPath(courseId) + '/lessons/' + encodeURIComponent(lessonId) + '/preview';
+    return request(path, undefined, false, userId);
+  },
+  create(userId: string, title: string, description: string): Promise<{ course: HeadlessLmsCourseOption }> {
+    return request(headlessAuthoringPath, { method: 'POST', body: JSON.stringify({ title, description }) }, false, userId);
+  },
+  addModule(userId: string, courseId: string, title: string): Promise<{ saved: true }> {
+    return request(headlessDraftPath(courseId) + '/modules', { method: 'POST', body: JSON.stringify({ title }) }, false, userId);
+  },
+  saveOrder(userId: string, courseId: string, moduleId: string | null, currentIds: string[], orderedIds: string[]):
+    Promise<{ saved: true }> {
+    return request(headlessDraftPath(courseId) + '/order', {
+      method: 'PUT', body: JSON.stringify({ moduleId, currentIds, orderedIds }),
+    }, false, userId);
+  },
+  prepareVersionCopy(userId: string, draftId: string, sourceId: string): Promise<{ complete: boolean }> {
+    return request(headlessDraftPath(draftId) + '/version-copy', { method: 'PUT', body: JSON.stringify({ sourceId }) }, false, userId);
+  },
+  continueVersionCopy(userId: string, draftId: string): Promise<{ complete: boolean }> {
+    return request(headlessDraftPath(draftId) + '/version-copy/continue', { method: 'POST' }, false, userId);
+  },
+  saveLesson(userId: string, courseId: string, moduleId: string, lesson: {
+    id?: string; title: string; content: string; revision?: string; format: HeadlessLmsLessonFormat; videoUrl?: string | null;
+  }): Promise<{ saved: true }> {
+    const lessons = headlessDraftPath(courseId) + '/modules/' + encodeURIComponent(moduleId) + '/lessons';
+    const { id, ...body } = lesson;
+    return request(id ? lessons + '/' + encodeURIComponent(id) : lessons,
+      { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) }, false, userId);
+  },
+  publish(userId: string, courseId: string): Promise<{ course: HeadlessLmsCourseOption }> {
+    return request(headlessDraftPath(courseId) + '/publication', { method: 'PUT' }, false, userId);
+  },
+  setExamCeu(userId: string, courseId: string, examId: string, enabled: boolean): Promise<{ exam: { id: string; ceuEnabled: boolean } }> {
+    return request(headlessDraftPath(courseId) + '/exams/' + encodeURIComponent(examId) + '/ceu', {
+      method: 'PUT', body: JSON.stringify({ enabled }),
+    }, false, userId);
+  },
+  setLessonDocument(userId: string, courseId: string, lessonId: string, documentId: string, attached: boolean):
+    Promise<{ document: HeadlessLmsLessonDocument | null }> {
+    const path = headlessDraftPath(courseId) + '/lessons/' + encodeURIComponent(lessonId) + '/documents/' + encodeURIComponent(documentId);
+    return request(path, { method: 'PUT', body: JSON.stringify({ attached }) }, false, userId);
+  },
+};
+
+function legacyCourseMigrationPath(courseId: string) {
+  return '/admin/membership/headless-migration/courses/' + encodeURIComponent(courseId);
+}
+
+export const headlessLmsMigrationApi = {
+  preview(userId: string, courseId: string):
+    Promise<{ enabled: false } | { enabled: true; canCopy: boolean; report: HeadlessLmsMigrationReport }> {
+    return request(legacyCourseMigrationPath(courseId), undefined, false, userId);
+  },
+  copy(userId: string, courseId: string, draftId: string, fingerprint: string):
+    Promise<{ draftId: string; copied: number; total: number }> {
+    return request(legacyCourseMigrationPath(courseId) + '/draft', {
+      method: 'POST', body: JSON.stringify({ draftId, fingerprint }),
+    }, false, userId);
+  },
+  copyExam(userId: string, courseId: string, draftId: string, examId: string, grading: HeadlessLmsExamGrading):
+    Promise<{ exam: HeadlessLmsCourseOption }> {
+    return request(legacyCourseMigrationPath(courseId) + '/exams', {
+      method: 'POST', body: JSON.stringify({ draftId, examId, grading }),
+    }, false, userId);
+  },
+};
+
+const ceuReviewPath = '/admin/membership/headless-ceu-reviews';
+export const headlessCeuReviewApi = {
+  list(userId: string, cursor?: string): Promise<{ enabled: false } | {
+    enabled: true; reviews: HeadlessCeuReview[]; nextCursor: string | null;
+  }> {
+    return request(ceuReviewPath + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''), undefined, false, userId);
+  },
+  detail(userId: string, id: string): Promise<{ enabled: false } | { enabled: true; review: HeadlessCeuReviewDetail }> {
+    return request(ceuReviewPath + '/' + encodeURIComponent(id), undefined, false, userId);
+  },
+};
+
+export function getMembershipLearningHistory(userId: string, cursor?: string): Promise<LearningHistoryPage> {
+  const query = cursor ? '?cursor=' + encodeURIComponent(cursor) : '';
+  return request('/membership/learning-history' + query, undefined, false, userId);
+}
+
+export function headlessLmsWriteError(error: unknown) {
+  if (error instanceof Error && 'responseBody' in error && typeof error.responseBody === 'string') {
+    try {
+      const result = JSON.parse(error.responseBody);
+      if (typeof result?.error === 'string' && /^HEADLESS_/.test(result.code)) return result.error as string;
+    } catch { /* Use the fallback for non-JSON responses. */ }
+  }
+  return 'İşlem doğrulanamadı. Tekrar denemeden önce taslağı yenileyin.';
+}
+
 export const invoiceTransport = {
  upload:(type:string,id:string,body:FormData)=>request(`/admin/accounting/${type}/${id}/upload-invoice`,{method:'POST',body}),
  download:(id:string):Promise<Blob>=>request(`/invoices/${id}`,undefined,true),
@@ -138,6 +606,341 @@ const confirmedPowerTeam = (row:any,payload:Partial<PowerTeamSettings>,owner?:st
 };
 
 export const api = {
+  async getMembershipOrientation(ownerId?: string): Promise<{ enabled: boolean; orientation: MembershipOrientation | null }> {
+    return await request('/membership/orientation', undefined, false, ownerId);
+  },
+  async getHeadlessLmsCourse(ownerId: string): Promise<{ enabled: false } | { enabled: true; course: HeadlessLmsCourse | null }> {
+    return await request('/membership/headless-course', undefined, false, ownerId);
+  },
+  async getHeadlessLmsCourseSelection(ownerId: string, page: number, search: string): Promise<HeadlessLmsCourseSelection> {
+    const query = new URLSearchParams({ page: String(page), search });
+    return await request('/admin/membership/headless-course?' + query, undefined, false, ownerId);
+  },
+  getHeadlessLmsVersionHistory(ownerId: string, courseId: string, page: number): Promise<HeadlessLmsVersionHistory> {
+    const path = '/admin/membership/headless-course/' + encodeURIComponent(courseId) + '/versions?page=' + page;
+    return request(path, undefined, false, ownerId);
+  },
+  getHeadlessLmsVersionComparison(ownerId: string, courseId: string, page: number): Promise<HeadlessLmsVersionComparison> {
+    const path = '/admin/membership/headless-course/' + encodeURIComponent(courseId) + '/version-comparison?page=' + page;
+    return request(path, undefined, false, ownerId);
+  },
+  async selectHeadlessLmsCourse(ownerId: string, courseId: string): Promise<HeadlessLmsCourseOption> {
+    return await request('/admin/membership/headless-course', {
+      method: 'PUT', body: JSON.stringify({ courseId }),
+    }, false, ownerId);
+  },
+  async getHeadlessAssignmentTargets(ownerId: string, scope: HeadlessLmsAssignmentScope, search: string, page: number):
+    Promise<{ enabled: false } | { enabled: true; targets: HeadlessLmsAssignmentTarget[]; hasNext: boolean }> {
+    const query = new URLSearchParams({ scope, search, page: String(page) });
+    return await request('/admin/membership/headless-assignment-targets?' + query, undefined, false, ownerId);
+  },
+  async getHeadlessLmsAssignments(ownerId: string, page: number):
+    Promise<{ enabled: false } | { enabled: true; assignments: HeadlessLmsAssignment[]; hasNext: boolean }> {
+    return await request('/admin/membership/headless-assignments?page=' + page, undefined, false, ownerId);
+  },
+  async assignHeadlessLmsCourse(ownerId: string, courseId: string, scope: HeadlessLmsAssignmentScope, targetId: string) {
+    return await request('/admin/membership/headless-assignments', {
+      method: 'POST', body: JSON.stringify({ courseId, scope, targetId }),
+    }, false, ownerId);
+  },
+  async revokeHeadlessLmsAssignment(ownerId: string, assignmentId: string) {
+    return await request('/admin/membership/headless-assignments/' + encodeURIComponent(assignmentId), {
+      method: 'DELETE',
+    }, false, ownerId);
+  },
+  async getAssignedHeadlessCourses(ownerId: string, page: number):
+    Promise<{ enabled: false } | { enabled: true; courses: HeadlessLmsCourseOption[]; hasNext: boolean }> {
+    return await request('/membership/headless-assignments?page=' + page, undefined, false, ownerId);
+  },
+  async getAssignedHeadlessCourse(ownerId: string, courseId: string):
+    Promise<{ enabled: false } | { enabled: true; course: HeadlessLmsCourse }> {
+    return await request('/membership/headless-assignments/' + encodeURIComponent(courseId), undefined, false, ownerId);
+  },
+  async getHeadlessLmsCourseProgram(ownerId: string, courseId: string):
+    Promise<{ enabled: false } | { enabled: true; course: HeadlessLmsCourseProgram }> {
+    return await request('/membership/headless-courses/' + encodeURIComponent(courseId), undefined, false, ownerId);
+  },
+  async openHeadlessLmsLesson(ownerId: string, courseId: string, lessonId: string):
+    Promise<{ enabled: false } | { enabled: true; lesson: HeadlessLmsLesson }> {
+    const path = '/membership/headless-courses/' + encodeURIComponent(courseId) + '/lessons/' + encodeURIComponent(lessonId);
+    return await request(path + '/open', { method: 'POST' }, false, ownerId);
+  },
+  async completeHeadlessLmsLesson(ownerId: string, courseId: string, lessonId: string):
+    Promise<{ enabled: false } | { enabled: true; completed: true }> {
+    const path = '/membership/headless-courses/' + encodeURIComponent(courseId) + '/lessons/' + encodeURIComponent(lessonId);
+    return await request(path + '/completion', { method: 'PUT' }, false, ownerId);
+  },
+  downloadHeadlessLmsLessonDocument(ownerId: string, courseId: string, lessonId: string, documentId: string): Promise<Blob> {
+    const path = '/membership/headless-courses/' + encodeURIComponent(courseId) + '/lessons/' + encodeURIComponent(lessonId);
+    return request(path + '/documents/' + encodeURIComponent(documentId) + '/download', undefined, true, ownerId);
+  },
+  async getHeadlessLmsExam(ownerId: string, courseId: string, examId: string):
+    Promise<{ enabled: false } | { enabled: true; exam: HeadlessLmsExam }> {
+    const path = '/membership/headless-courses/' + encodeURIComponent(courseId) + '/exams/' + encodeURIComponent(examId);
+    return request(path, undefined, false, ownerId);
+  },
+  async startHeadlessLmsExam(ownerId: string, courseId: string, examId: string):
+    Promise<{ enabled: false } | { enabled: true; exam: HeadlessLmsExam }> {
+    const path = '/membership/headless-courses/' + encodeURIComponent(courseId) + '/exams/' + encodeURIComponent(examId);
+    return request(path + '/start', { method: 'POST' }, false, ownerId);
+  },
+  async submitHeadlessLmsExam(ownerId: string, courseId: string, examId: string, requestId: string, answers: Record<string, string | string[]>):
+    Promise<{ enabled: false } | { enabled: true; result: HeadlessLmsExamResult }> {
+    const path = '/membership/headless-courses/' + encodeURIComponent(courseId) + '/exams/' + encodeURIComponent(examId) + '/attempts';
+    return request(path, { method: 'POST', body: JSON.stringify({ requestId, answers }) }, false, ownerId);
+  },
+  async getMembershipDegreeReview(cursor: string | null): Promise<MembershipDegreeReviewPage> {
+    const query = cursor ? '?cursor=' + encodeURIComponent(cursor) : '';
+    return await request('/admin/membership/degree-review' + query);
+  },
+  async getOrientationReviews(groupId?: string, after: string | null = null): Promise<OrientationReviewPage> {
+    const params = new URLSearchParams();
+    if (groupId) params.set('groupId', groupId);
+    if (after) params.set('after', after);
+    const data = await request('/membership/orientation-reviews' + (params.size ? '?' + params : ''));
+    return { ...data, next: data.next ?? null };
+  },
+  async getOrientationReview(id: string): Promise<OrientationReviewDetail> {
+    return await request('/membership/orientation-reviews/' + encodeURIComponent(id));
+  },
+  async approveOrientationReview(id: string, reviewRevision: string): Promise<{ approvedAt: string }> {
+    return await request('/membership/orientation-reviews/' + encodeURIComponent(id) + '/approve', {
+      method: 'POST', body: JSON.stringify({ feedbackReviewed: true, reviewRevision }),
+    });
+  },
+  async confirmOrientationVideo(videoId: string, version: string) {
+    return await request('/membership/orientation/videos/' + encodeURIComponent(videoId) + '/watched', {
+      method: 'POST', body: JSON.stringify({ version, watched: true }),
+    });
+  },
+  async acceptOrientationRules(version: string) {
+    return await request('/membership/orientation/rules/accept', {
+      method: 'POST', body: JSON.stringify({ version, accepted: true }),
+    });
+  },
+  async getOrientationProgram(ownerId: string): Promise<OrientationProgramAdmin> {
+    return await request('/admin/membership/orientation-program', undefined, false, ownerId);
+  },
+  async publishOrientationProgram(ownerId: string, program: {
+    version: string; rulesText: string; minimumBirebirs: number; videoIds: string[];
+  }) {
+    return await request('/admin/membership/orientation-program', { method: 'POST', body: JSON.stringify(program) }, false, ownerId);
+  },
+  async getMembershipActivityAccess(ownerId: string): Promise<boolean> {
+    const data = await request('/membership/offer?view=activity-access', undefined, false, ownerId);
+    if (data?.mode === 'legacy') return true;
+    if (data?.mode === 'offer' && typeof data.allowed === 'boolean') return data.allowed;
+    throw new Error('Üyelik yetkisi doğrulanamadı.');
+  },
+  async getMembershipOffer(): Promise<MembershipOfferState> {
+    const data = await request('/membership/offer');
+    if (data?.mode === 'legacy') return { mode: 'legacy' };
+    if (data?.mode !== 'offer') throw new Error('Üyelik teklifi doğrulanamadı.');
+    const { visitRight, blockedPayment, pendingPayment, failedInvoiceId } = data;
+    if (blockedPayment !== undefined && !validMembershipPaymentSummary(blockedPayment)) {
+      throw new Error('İncelemedeki üyelik ödemesi doğrulanamadı.');
+    }
+    if (pendingPayment !== undefined && (!validMembershipPaymentSummary(pendingPayment)
+      || typeof (pendingPayment as Partial<PendingMembershipPayment>).canCheck !== 'boolean')) {
+      throw new Error('Bekleyen üyelik ödemesi doğrulanamadı.');
+    }
+    if (failedInvoiceId !== undefined && !validPaymentReference(failedInvoiceId)) {
+      throw new Error('Ödeme sonucu doğrulanamadı.');
+    }
+    const paymentState = blockedPayment ? { blockedPayment }
+      : pendingPayment ? { pendingPayment } : failedInvoiceId ? { failedInvoiceId } : {};
+    const checkoutState = data.checkoutPaused === true ? { checkoutPaused: true as const } : {};
+    if (visitRight !== null && (!uuid(visitRight?.id) || typeof visitRight.group_name !== 'string'
+      || !Array.isArray(visitRight.dates) || !visitRight.dates.every((date: unknown) => typeof date === 'string')
+      || ![visitRight.booked_date, visitRight.visited_at, visitRight.meeting_time, visitRight.visit_status].every(nullableText)
+      || (visitRight.last_closed_visit_id !== undefined && (!uuid(visitRight.last_closed_visit_id)
+        || !['NO_SHOW', 'CANCELLED'].includes(visitRight.last_closed_visit_status))))) {
+      throw new Error('Ziyaret hakkı doğrulanamadı.');
+    }
+    if (data.offer === null) {
+      const intro = data.introRequest;
+      const localAppointment = intro?.localAppointment;
+      if (localAppointment !== undefined && (!validTimestamp(intro.requestedAt) || !validIntroAppointmentSlot(localAppointment))) {
+        throw new Error('Tanışma randevusu doğrulanamadı.');
+      }
+      return { mode: 'offer', offer: null, visitRight, ...paymentState, ...checkoutState,
+        ...(intro && (intro.requestedAt === null || validTimestamp(intro.requestedAt))
+          ? { introRequest: { requestedAt: intro.requestedAt, ...(localAppointment
+            ? { localAppointment: { startsAt: localAppointment.startsAt, endsAt: localAppointment.endsAt } } : {}) } } : {}),
+        ...(data.offerClosed === true ? { offerClosed: true } : {}) };
+    }
+    const offer = data.offer;
+    if (!uuid(offer?.id) || !['group_name','terms_version','terms_text'].every(key => typeof offer[key] === 'string')
+      || !validTimestamp(offer.expires_at)
+      || ![null,'NEW_MEMBER','BLOCKED'].includes(offer.activation_status)
+      || !(offer.accepted_at === null || validTimestamp(offer.accepted_at))
+      || !['4_MONTHS','8_MONTHS','12_MONTHS'].every(key => typeof offer.prices?.[key] === 'number' && offer.prices[key] > 0)) {
+      throw new Error('Üyelik teklifi doğrulanamadı.');
+    }
+    return { mode: 'offer', offer, visitRight, ...paymentState, ...checkoutState };
+  },
+  async requestMembershipIntroduction(ref?: string): Promise<{ requestedAt: string }> {
+    const data = await request('/membership/intro-request', {
+      method: 'POST',
+      ...(ref ? { body: JSON.stringify({ ref }) } : {}),
+    });
+    if (!validTimestamp(data?.requestedAt)) throw new Error('Tanışma isteği doğrulanamadı.');
+    return { requestedAt: data.requestedAt };
+  },
+  async getMembershipIntroRequests(after?: string | null, ownerId?: string, requestId: string | null = null,
+    appointmentStatus: LocalIntroAppointmentStatus | null = null, groupId: string | null = null): Promise<MembershipIntroQueue> {
+    const params = new URLSearchParams();
+    if (requestId !== null) params.set('request', requestId);
+    if (after) params.set('after', after);
+    if (appointmentStatus !== null) params.set('appointmentStatus', appointmentStatus);
+    if (groupId) params.set('groupId', groupId);
+    const path = (groupId ? '/membership/intro-requests' : '/admin/membership/intro-requests') + (params.size ? '?' + params : '');
+    const data = await request(path, undefined, false, ownerId);
+    if (data?.enabled === false) return { enabled: false };
+    const next = data?.next ?? null;
+    const appointmentEnabled = data?.localAppointmentPilot === true || data?.googleAppointments === true;
+    if (data?.enabled !== true || !Array.isArray(data.requests) || data.requests.length > 50
+      || !data.requests.every(validIntroQueueEntry)
+      || ((!appointmentEnabled || requestId === null)
+        && data.requests.some((row: MembershipIntroQueueEntry) => row.localAppointment !== undefined))
+      || data.requests.some((row: MembershipIntroQueueEntry) => (appointmentEnabled && requestId === null)
+        ? row.appointmentStatus === undefined || (appointmentStatus !== null && row.appointmentStatus !== appointmentStatus)
+        : row.appointmentStatus !== undefined)
+      || (requestId !== null && (data.requests.length > 1 || next !== null
+        || (data.requests[0] && data.requests[0].id !== requestId.toLowerCase())))
+      || (next !== null && (!uuid(next) || next !== data.requests.at(-1)?.id))) {
+      throw new Error('Tanışma istekleri doğrulanamadı.');
+    }
+    return { enabled: true, requests: data.requests, next,
+      ...(data.localAppointmentPilot === true ? { localAppointmentPilot: true } : {}),
+      ...(data.googleAppointments === true ? { googleAppointments: true } : {}) };
+  },
+  async assignIntroAppointmentGroup(requestId: string, groupId: string, ownerId: string) {
+    if (![requestId, groupId, ownerId].every(uuid)) throw new Error('Geçerli istek ve grup gerekli.');
+    const data = await request('/admin/membership/intro-requests/' + requestId + '/assign-group', {
+      method: 'POST', body: JSON.stringify({ groupId }),
+    }, false, ownerId);
+    if (data?.groupId !== groupId.toLowerCase()) throw new Error('Grup ataması doğrulanamadı.');
+  },
+  async bookIntroAppointment(requestId: string, start: string, end: string, ownerId: string, google: boolean,
+    groupId: string | null): Promise<LocalIntroAppointment> {
+    if (!uuid(requestId) || !uuid(ownerId)) throw new Error('Geçerli bir tanışma isteği ve oturum gerekli.');
+    const root = groupId ? '/membership/intro-requests/' : '/admin/membership/intro-requests/';
+    const data = await request(root + encodeURIComponent(requestId) + '/appointment', {
+      method: 'POST', body: JSON.stringify({ start, end, ...(groupId ? { groupId } : {}) }),
+    }, false, ownerId);
+    const appointment = { id: data?.id, startsAt: data?.startsAt, endsAt: data?.endsAt,
+      state: google ? data?.state : 'SCHEDULED', ...(google ? { emailDelivery: data?.emailDelivery } : {}) };
+    if ((google ? data?.testOnly === true : data?.testOnly !== true) || !validLocalIntroAppointment(appointment)) {
+      throw new Error('Tanışma randevusu doğrulanamadı.');
+    }
+    return appointment;
+  },
+  async cancelIntroAppointment(requestId: string, appointmentId: string, ownerId: string, groupId: string | null) {
+    if (![requestId, appointmentId, ownerId].every(uuid)) throw new Error('Geçerli bir tanışma randevusu gerekli.');
+    const root = groupId ? '/membership/intro-requests/' : '/admin/membership/intro-requests/';
+    const data = await request(root + requestId + '/cancel-appointment', {
+      method: 'POST', body: JSON.stringify({ appointmentId, ...(groupId ? { groupId } : {}) }),
+    }, false, ownerId);
+    if (data?.id !== appointmentId || data?.cancelled !== true || !introEmailStates.some(state => state === data.emailDelivery)) {
+      throw new Error('Randevu iptali doğrulanamadı.');
+    }
+    return data.emailDelivery as IntroEmailDelivery;
+  },
+  async acceptMembershipOffer(offerId: string, termsVersion: string) {
+    return await request('/membership/offers/' + encodeURIComponent(offerId) + '/accept', {
+      method: 'POST', body: JSON.stringify({ termsVersion }),
+    });
+  },
+  async getMembershipApprovals(groupId: string, visitId?: string): Promise<{ enabled: false } | { enabled: true; canDecide?: boolean; visits: Array<{
+    id: string; name: string; profession: string; visited_at: string; approved: boolean; attendance_verified: boolean;
+    verification_available?: boolean;
+    offer_status?: VisitOfferStatus | null;
+    offer_expires_at?: string | null;
+    offer_id?: string | null;
+    visit_status?: string;
+    visit_close_note?: string | null;
+    can_reopen?: boolean | null;
+  }> }> {
+    return await request('/groups/' + encodeURIComponent(groupId) + '/membership-approvals'
+      + (visitId ? '?visit=' + encodeURIComponent(visitId) : ''));
+  },
+  async getMembershipVisitTasks(ownerId: string, after?: string): Promise<{ enabled: boolean; hasMore: boolean; nextCursor?: string | null; tasks: Array<{
+    id: string; name: string; groupId: string; groupName: string; visitedAt: string; attendanceVerified: boolean; offerExpired?: boolean;
+  }> }> {
+    return await request('/membership/visit-tasks' + (after ? '?after=' + encodeURIComponent(after) : ''), undefined, false, ownerId);
+  },
+  async getMembershipJourney(groupId: string, after?: string | null): Promise<MembershipJourneyPage> {
+    return await request('/groups/' + encodeURIComponent(groupId) + '/membership-journey'
+      + (after ? '?after=' + encodeURIComponent(after) : ''));
+  },
+  async approveMembershipAfterVisit(groupId: string, visitId: string, previousOfferId?: string) {
+    return await request('/groups/' + encodeURIComponent(groupId) + '/visitors/' + encodeURIComponent(visitId) + '/membership-approval', {
+      method: 'POST', ...(previousOfferId ? { body: JSON.stringify({ previousOfferId }) } : {}),
+    });
+  },
+  async reopenMembershipVisit(groupId: string, visitId: string, outcome: 'NO_SHOW' | 'CANCELLED', note: string) {
+    return await request('/groups/' + encodeURIComponent(groupId) + '/visitors/' + encodeURIComponent(visitId) + '/reopen-membership-visit', {
+      method: 'POST', body: JSON.stringify({ outcome, note }),
+    });
+  },
+  async verifyMembershipVisit(groupId: string, visitId: string) {
+    return await request('/groups/' + encodeURIComponent(groupId) + '/visitors/' + encodeURIComponent(visitId) + '/verify-membership-visit', {
+      method: 'POST',
+    });
+  },
+  async getVisitRightPermission(groupId: string, ownerId?: string):
+    Promise<{ enabled: false } | { enabled: true; canDecide: boolean }> {
+    return await request('/groups/' + encodeURIComponent(groupId) + '/visit-rights', undefined, false, ownerId);
+  },
+  async grantMembershipVisit(groupId: string, email: string) {
+    return await request('/groups/' + encodeURIComponent(groupId) + '/visit-rights', {
+      method: 'POST', body: JSON.stringify({ email, introConfirmed: true }),
+    });
+  },
+  async bookMembershipVisit(rightId: string, date: string, expectedMeetingTime?: string, expectedLastVisitId?: string) {
+    return await request('/membership/visit-rights/' + encodeURIComponent(rightId) + '/book', {
+      method: 'POST', body: JSON.stringify({ date, expectedMeetingTime, expectedLastVisitId }),
+    });
+  },
+  async getMembershipIntroTasks(groupId?: string, includeCompleted = false, after?: string | null,
+    status?: MembershipIntroTaskStatus): Promise<{
+    enabled: boolean;
+    tasks: Array<MembershipIntroTask & { remaining_required_birebirs: number; task_status?: MembershipIntroTaskStatus }>;
+    hasMemberCards: boolean;
+    canCoordinate?: boolean;
+    next?: string | null;
+  }> {
+    const params = new URLSearchParams();
+    if (groupId) params.set('groupId', groupId);
+    if (includeCompleted) params.set('includeCompleted', 'true');
+    if (after) params.set('after', after);
+    if (status) params.set('status', status);
+    return await request('/membership/intro-tasks' + (params.size ? '?' + params.toString() : ''));
+  },
+  async getMembershipIntroTask(id: string): Promise<MembershipIntroDetail> {
+    return await request('/membership/intro-tasks/' + encodeURIComponent(id));
+  },
+  async scheduleMembershipIntro(id: string, payload: MembershipIntroSchedule) {
+    return await request('/membership/intro-tasks/' + encodeURIComponent(id) + '/schedule', {
+      method: 'POST', body: JSON.stringify(payload),
+    });
+  },
+  async completeMembershipIntro(id: string, trainingDelivered: boolean) {
+    return await request('/membership/intro-tasks/' + encodeURIComponent(id) + '/complete', {
+      method: 'POST', body: JSON.stringify({ trainingDelivered }),
+    });
+  },
+  async scheduleMembershipIntroFollowUp(id: string, payload: MembershipIntroSchedule) {
+    return await request('/membership/intro-tasks/' + encodeURIComponent(id) + '/follow-ups', {
+      method: 'POST', body: JSON.stringify(payload),
+    });
+  },
+  async completeMembershipIntroFollowUp(id: string, meetingId: string) {
+    return await request('/membership/intro-tasks/' + encodeURIComponent(id) + '/follow-ups/' + encodeURIComponent(meetingId) + '/complete', {
+      method: 'POST',
+    });
+  },
   // Auth mocks (extend later)
   // Auth
   async login(email: string, password: string) {
@@ -164,15 +967,22 @@ export const api = {
       || typeof result.invoiceId !== 'string' || !result.invoiceId || typeof result.receiptToken !== 'string' || !result.receiptToken) throw new Error('Ödeme işlem bilgisi doğrulanamadı.');
     return result;
   },
-  async getPaymentStatus(invoiceId: string, receiptToken: string) {
-    const result = await request('/payment/status', {method:'POST',body:JSON.stringify({invoiceId,receiptToken})});
+  async getPaymentStatus(invoiceId: string, receiptToken?: string, ownerId?: string) {
+    const result = await request('/payment/status', {method:'POST',body:JSON.stringify({invoiceId,receiptToken})},
+      false, ownerId);
     if (result?.invoice_id !== invoiceId || !['PENDING','FAILED','SUCCESS','PAID'].includes(result.status)
       || !Number.isFinite(result.amount) || result.amount <= 0
+      || (result.membershipReviewRequired !== undefined && (result.membershipReviewRequired !== true || result.paymentVerified !== true
+        || result.status !== 'PENDING' || result.action_type !== 'membership'))
       || !['membership','event_registration','visitor_registration'].includes(result.action_type)) throw new Error('Ödeme sonucu doğrulanamadı.');
     return result;
   },
 
-  async requestRegistration(payload: any) {
+  async requestRegistration(payload: {
+    name: string; email: string; password: string; confirmPassword: string; phone: string; profession: string;
+    company: string; taxOffice: string; taxNumber: string; billingAddress: string; city: string;
+    kvkkConsent: boolean; explicitConsent: boolean; marketingConsent: boolean; token: string | null; ref?: string;
+  }): Promise<{ id: string; email: string; nextStep?: 'INTRO_REQUEST' }> {
     return await request('/auth/register', { method: 'POST', body: JSON.stringify(payload) });
   },
 
@@ -254,6 +1064,14 @@ export const api = {
   },
   async assignRole(userId: string, role: string, groupTitle?: string, contextId?: string, type?: 'GROUP' | 'POWER_TEAM') {
     return await request('/admin/assign-role', { method: 'POST', body: JSON.stringify({ userId, role, groupTitle, contextId, type }) });
+  },
+  async assignGroupCoordinator(ownerId: string, groupId: string, userId: string, expectedUserId: string | null) {
+    const result = await request('/admin/groups/' + encodeURIComponent(groupId) + '/one-to-one-coordinator', {
+      method: 'PUT', body: JSON.stringify({ userId, expectedUserId }),
+    }, false, ownerId);
+    if (result?.success !== true || result.groupId !== groupId || result.userId !== userId) {
+      throw new Error('Koordinatör ataması doğrulanamadı. Listeyi kontrol edin.');
+    }
   },
   async clearGroupPresident(groupId:string,userId:string){
     const result=await request(`/admin/groups/${groupId}/president`,{method:'DELETE',body:JSON.stringify({userId})});
@@ -976,28 +1794,30 @@ export const api = {
       body: JSON.stringify(data)
     });
   },
-  async getMyBusinessProfile() {
+  async getMyBusinessProfile(): Promise<{
+    userId: string; name: string; company: string; profession: string; profile: MemberBusinessProfile; membershipPilot?: true;
+  }> {
     return await request('/business-profile/me');
   },
-  async saveBusinessProfileConsent(consentAccepted: boolean, consentTextVersion = '1.0') {
+  async saveBusinessProfileConsent(consentAccepted: boolean, consentTextVersion = '1.0'): Promise<{ success: boolean; profile: MemberBusinessProfile }> {
     return await request('/business-profile/consent', {
       method: 'POST',
       body: JSON.stringify({ consentAccepted, consentTextVersion })
     });
   },
-  async saveBusinessProfileDraft(answers: any, currentStep = 1) {
+  async saveBusinessProfileDraft(answers: BusinessDnaAnswers, currentStep = 1): Promise<{ success: boolean; profile: MemberBusinessProfile }> {
     return await request('/business-profile/draft', {
       method: 'PUT',
       body: JSON.stringify({ answers, currentStep })
     });
   },
-  async completeBusinessProfile(answers: any) {
+  async completeBusinessProfile(answers: BusinessDnaAnswers): Promise<{ success: boolean; profile: MemberBusinessProfile }> {
     return await request('/business-profile/complete', {
       method: 'POST',
       body: JSON.stringify({ answers })
     });
   },
-  async updateBusinessProfileVisibility(isPublicToGroup: boolean) {
+  async updateBusinessProfileVisibility(isPublicToGroup: boolean): Promise<{ success: boolean; profile: MemberBusinessProfile }> {
     return await request('/business-profile/visibility', {
       method: 'PUT',
       body: JSON.stringify({ isPublicToGroup })

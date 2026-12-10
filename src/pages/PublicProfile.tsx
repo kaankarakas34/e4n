@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import { connectionsApi, type ConnectionProfile } from '../api/connections';
 import { api, profileFields, type ProfileSettings } from '../api/api';
+import { MembershipOrientationCard } from '../components/MembershipOrientationCard';
 import { Button } from '../shared/Button';
 import {
     User,
@@ -155,6 +156,9 @@ export function PublicProfile() {
                                 <h1 className="text-xl font-bold text-gray-900 mt-4">{profileUser.name}</h1>
                                 <p className="text-indigo-600 font-medium">{profileUser.profession}</p>
                                 <p className="text-xs text-gray-500 mt-1">{profileUser.company || 'Şirket Belirtilmemiş'}</p>
+                                {isSelf && currentUser && currentUser.role !== 'ADMIN' && (
+                                    <MembershipOrientationCard key={scope} userId={currentUser.id} view="profile" />
+                                )}
 
                                 {/* Action Buttons */}
                                 <div className="mt-6 flex flex-col gap-2">

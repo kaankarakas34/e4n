@@ -1,0 +1,24 @@
+# MJ-07: E4N Calendar local checkpoint
+
+## E4N-329 Google Calendar and email
+
+- With the member pilot enabled, migration `0050_membership_intro_appointments` adds the appointment and delivery records. The candidate emails use the existing E4N SMTP configuration.
+- Set `E4N_INTRO_APPOINTMENTS=google` in the intended environment. Provide `E4N_INTRO_GOOGLE_CALENDAR_ID`, `E4N_INTRO_GOOGLE_CLIENT_ID`, `E4N_INTRO_GOOGLE_CLIENT_SECRET`, `E4N_INTRO_GOOGLE_REFRESH_TOKEN` and `E4N_INTRO_GOOGLE_HOST_CALENDARS`. The last value is a JSON object mapping E4N operator UUIDs to their calendar identifiers. The OAuth account needs access to the E4N calendar and availability of the configured hosts. Confirm that the E4N calendar supports Meet. [Google Calendar event creation](https://developers.google.com/workspace/calendar/api/guides/create-events)
+- The candidate and operator arrange the time by phone. The admin records the meeting or assigns the request to a group chair. E4N emails the ready Meet link to the candidate. If Google is still preparing it, the operator can confirm the same time again. A confirmed send is recorded once. A confirmed pre-delivery error can be retried. An ambiguous delivery stays visible for review.
+- To change the time, confirm cancellation of the existing event and save a new slot. Cancellation and the replacement each have their own recorded email status. The previous event and delivery outcome remain available to the operator.
+- The real Google Workspace and SMTP check requires configured test accounts. Local fixtures use simulated provider responses and synthetic recipients.
+
+## Earlier local fixture
+
+- Calendar destination: the private secondary Google Calendar called **E4N**, Europe/Istanbul. Do not use the shared calendar itself as a substitute for personal host free/busy. Host IDs map to personal free/busy calendars server-side only.
+- Completed locally: Google Calendar/Meet adapter; 0050 booking constraints; booking service with active-admin authorization, eligible-candidate check, random assignment among free active configured admins, fallback to the second host on reservation conflict, and repeat-safe attempts.
+- Verified: six mock Google adapter tests, fresh loopback PostgreSQL 15 schema scenarios and parallel booking contract. No real Google API calls, Google events, mail/invites, production database activity, pushes or deployment.
+- Admin pilot: the candidate's focused intro-request view has a scheduling form. The API and form only activate when NODE_ENV=development, E4N_LOCAL_INTRO_APPOINTMENTS=fixture, DB_HOST=127.0.0.1, DB_NAME=e4n_intro_local_fixture, no connection string, and two distinct synthetic active admin UUIDs are provided via E4N_INTRO_FIXTURE_HOST_A/B. The adapter used by this path is strictly synthetic.
+- Broader local check: start a fresh loopback PostgreSQL fixture with the e4ntest role, then run node server/test/mj07-admin-browser.mjs <port> <installed-playwright-index.mjs>. It prepares its own dedicated database and runs a 390px Edge test of the focused queue, error and retry, authorization, public access disabled, and database result. It does not connect to outside services. The 0050 migration is deliberately applied in the fixture only; the app versioned migration catalog remains unchanged.
+- The focused request restores the saved local appointment after reload. A held slot can be retried for the same time without creating a second row. The 390px Edge fixture verifies both paths.
+- The candidate home shows the start and end of the candidate’s own confirmed local appointment in Istanbul time. The candidate response contains only the time window. Held slots remain in the request stage.
+- The local admin queue shows unplanned, pending calendar confirmation, and scheduled requests. A status filter applies before pagination. The row link opens the focused request, where appointment details are available.
+- After the visit right is granted, the local admin can still see the scheduled appointment in the group’s membership timeline. The row includes the booking timestamp and scheduled window. Calendar identifiers and conference links stay outside that timeline.
+- A same-slot retry with a calendar reader checks the existing event and fills its Meet link when ready. The PostgreSQL contract covers a pending or failed read, mismatched event, invalid URL and concurrent successful reads. The development-only admin form still uses the synthetic adapter.
+- Open: real Calendar/Meet verification, cancellation, rescheduling and no-show. Scope future city presidents separately; do not infer that they are currently admins.
+- Before any real verification: choose a credentials path for the E4N calendar's writer and get the necessary personal free/busy access for both hosts without exposing event details. Do not enable live E4N without Kaan's approval.

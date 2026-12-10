@@ -1,7 +1,69 @@
+import { membershipPilotEnabled } from './membership-pilot.js';
 // Express Router & Service for E4N Member Business DNA (Level 1)
 // Stored in users.business_profile JSONB to maintain 50-table invariant
 
-import { isUuid } from './group-capacity.js';
+import { beginGroupMutation, groupError, isUuid } from './group-capacity.js';
+import { groupCoordinatorScope } from './membership-intro-assignment.js';
+import { notifyOrientationReviewAfterProfile } from './membership-orientation.js';
+
+const membershipPilot = () => membershipPilotEnabled();
+const pilotEnrollment = `FROM membership_offers offer
+  JOIN users member ON member.id=offer.user_id AND member.account_status='ACTIVE'
+  JOIN groups g ON g.id=offer.group_id AND g.status='ACTIVE'
+  JOIN group_members gm ON gm.group_id=g.id AND gm.user_id=member.id AND gm.status='ACTIVE'`;
+const profileMembershipRequired = () => groupError('PROFILE_MEMBERSHIP_REQUIRED', 'İş Profili, grup üyeliğiniz başladıktan sonra açılır.', 403);
+
+async function requireProfileOwner(db, userId) {
+  if (!membershipPilot()) return;
+  const { rowCount } = await db.query(`SELECT 1 FROM users actor WHERE actor.id=$1 AND actor.account_status='ACTIVE'
+    AND (actor.role='ADMIN' OR EXISTS (
+      SELECT 1 ${pilotEnrollment} WHERE member.id=actor.id AND offer.activation_status='NEW_MEMBER'
+    ))`, [userId]);
+  if (!rowCount) throw profileMembershipRequired();
+}
+
+async function startProfileWrite(client, userId) {
+  if (membershipPilot()) await beginGroupMutation(client);
+  else await client.query('BEGIN');
+  await requireProfileOwner(client, userId);
+}
+
+function requireProfileConsent(profile) {
+  if (membershipPilot() && profile?.consentAccepted !== true) {
+    throw groupError('PROFILE_CONSENT_REQUIRED', 'İş Profili bilgilendirmesini onaylayın.', 403);
+  }
+}
+
+function profileFailure(res, error) {
+  return res.status(error.status || 500).json({
+    error: error.status ? error.message : 'İş Profili işlemi tamamlanamadı.',
+    ...(error.status && error.code ? { code: error.code } : {}),
+  });
+}
+
+async function pilotProfileReadScope(db, actorId, targetId, shared) {
+  const { rows: [result] } = await db.query(`SELECT CASE
+    WHEN actor.role='ADMIN' THEN 'full'
+    WHEN EXISTS (
+      SELECT 1 ${pilotEnrollment}
+      LEFT JOIN membership_intro_tasks task ON task.offer_id=offer.id
+      LEFT JOIN group_members manager ON manager.group_id=g.id AND manager.user_id=actor.id AND manager.status='ACTIVE'
+      WHERE member.id=$2 AND offer.activation_status='NEW_MEMBER'
+        AND (actor.id=member.id OR manager.role='PRESIDENT' OR
+          (${groupCoordinatorScope('actor', 'manager')} AND task.assignee_id=actor.id))
+    ) THEN 'full'
+    WHEN $3::boolean AND EXISTS (
+      SELECT 1 ${pilotEnrollment}
+      JOIN group_members peer ON peer.group_id=g.id AND peer.user_id=actor.id AND peer.status='ACTIVE'
+      WHERE member.id=$2 AND offer.activation_status='NEW_MEMBER' AND EXISTS (
+        SELECT 1 FROM membership_offers peer_offer WHERE peer_offer.user_id=actor.id
+          AND peer_offer.group_id=g.id AND peer_offer.activation_status='NEW_MEMBER'
+      )
+    ) THEN 'summary'
+    END AS access FROM users actor WHERE actor.id=$1 AND actor.account_status='ACTIVE'`,
+  [actorId, targetId, shared]);
+  return result?.access;
+}
 
 let columnEnsured = false;
 export async function ensureBusinessProfileColumn(pool) {
@@ -18,7 +80,9 @@ export function installBusinessProfile(app, { pool, authenticateToken }) {
   // GET /api/business-profile/me
   // Returns current user's business profile status, consent, visibility and answers
   app.get('/api/business-profile/me', authenticateToken, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     try {
+      await requireProfileOwner(pool, req.user.id);
       await ensureBusinessProfileColumn(pool);
       let user;
       try {
@@ -58,9 +122,10 @@ export function installBusinessProfile(app, { pool, authenticateToken }) {
         company: user.company || '',
         profession: user.profession || '',
         profile,
+        ...(membershipPilot() ? { membershipPilot: true } : {}),
       });
     } catch (e) {
-      res.status(500).json({ error: e.message });
+      profileFailure(res, e);
     }
   });
 
@@ -69,14 +134,14 @@ export function installBusinessProfile(app, { pool, authenticateToken }) {
   app.post('/api/business-profile/consent', authenticateToken, async (req, res) => {
     try {
       const { consentAccepted, consentTextVersion = '1.0' } = req.body || {};
-      if (!consentAccepted) {
+      if (!consentAccepted || (membershipPilot() && consentAccepted !== true)) {
         return res.status(400).json({ error: 'Bilgilendirme ve gizlilik şartları onaylanmalıdır.' });
       }
 
       await ensureBusinessProfileColumn(pool);
       const client = await pool.connect();
       try {
-        await client.query('BEGIN');
+        await startProfileWrite(client, req.user.id);
         const userRes = await client.query('SELECT business_profile FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
         if (userRes.rows.length === 0) {
           await client.query('ROLLBACK');
@@ -113,7 +178,7 @@ export function installBusinessProfile(app, { pool, authenticateToken }) {
         client.release();
       }
     } catch (e) {
-      res.status(500).json({ error: e.message });
+      profileFailure(res, e);
     }
   });
 
@@ -126,13 +191,14 @@ export function installBusinessProfile(app, { pool, authenticateToken }) {
       await ensureBusinessProfileColumn(pool);
       const client = await pool.connect();
       try {
-        await client.query('BEGIN');
+        await startProfileWrite(client, req.user.id);
         const userRes = await client.query('SELECT business_profile FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
         if (userRes.rows.length === 0) {
           await client.query('ROLLBACK');
           return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
         }
 
+        requireProfileConsent(userRes.rows[0].business_profile);
         const existing = userRes.rows[0].business_profile || {
           status: 'draft',
           schemaVersion: 1,
@@ -179,7 +245,7 @@ export function installBusinessProfile(app, { pool, authenticateToken }) {
         client.release();
       }
     } catch (e) {
-      res.status(500).json({ error: e.message });
+      profileFailure(res, e);
     }
   });
 
@@ -242,13 +308,14 @@ export function installBusinessProfile(app, { pool, authenticateToken }) {
       await ensureBusinessProfileColumn(pool);
       const client = await pool.connect();
       try {
-        await client.query('BEGIN');
+        await startProfileWrite(client, req.user.id);
         const userRes = await client.query('SELECT business_profile FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
         if (userRes.rows.length === 0) {
           await client.query('ROLLBACK');
           return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
         }
 
+        requireProfileConsent(userRes.rows[0].business_profile);
         const existing = userRes.rows[0].business_profile || {
           status: 'draft',
           schemaVersion: 1,
@@ -279,6 +346,7 @@ export function installBusinessProfile(app, { pool, authenticateToken }) {
           'UPDATE users SET business_profile = $1 WHERE id = $2',
           [JSON.stringify(completedProfile), req.user.id]
         );
+        await notifyOrientationReviewAfterProfile(client, req.user.id);
 
         await client.query('COMMIT');
         res.json({ success: true, message: 'İş profiliniz başarıyla tamamlandı.', profile: completedProfile });
@@ -289,7 +357,7 @@ export function installBusinessProfile(app, { pool, authenticateToken }) {
         client.release();
       }
     } catch (e) {
-      res.status(500).json({ error: e.message });
+      profileFailure(res, e);
     }
   });
 
@@ -305,7 +373,7 @@ export function installBusinessProfile(app, { pool, authenticateToken }) {
       await ensureBusinessProfileColumn(pool);
       const client = await pool.connect();
       try {
-        await client.query('BEGIN');
+        await startProfileWrite(client, req.user.id);
         const userRes = await client.query('SELECT business_profile FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
         if (userRes.rows.length === 0) {
           await client.query('ROLLBACK');
@@ -339,7 +407,7 @@ export function installBusinessProfile(app, { pool, authenticateToken }) {
         client.release();
       }
     } catch (e) {
-      res.status(500).json({ error: e.message });
+      profileFailure(res, e);
     }
   });
 
@@ -351,6 +419,7 @@ export function installBusinessProfile(app, { pool, authenticateToken }) {
   // 3) Actor is PRESIDENT of a group where the target user is an applicant or member
   // 4) Target user's isPublicToGroup is TRUE and Actor is in the same group
   app.get('/api/business-profile/:userId', authenticateToken, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     try {
       const targetId = req.params.userId;
       if (!isUuid(targetId)) return res.status(400).json({ error: 'Geçersiz kullanıcı ID.' });
@@ -367,6 +436,22 @@ export function installBusinessProfile(app, { pool, authenticateToken }) {
       if (targetRes.rows.length === 0) return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
       const targetUser = targetRes.rows[0];
       const profile = targetUser.business_profile;
+
+      if (membershipPilot()) {
+        if (actorId.toLowerCase() === targetId.toLowerCase()) await requireProfileOwner(pool, actorId);
+        const access = await pilotProfileReadScope(pool, actorId, targetId, profile?.isPublicToGroup === true);
+        if (!access) return res.status(403).json({ error: 'Bu İş Profiline erişim yetkiniz bulunmamaktadır.' });
+        if (!profile || profile.status === 'not_started') {
+          return res.status(404).json({ error: 'Kullanıcının iş profili bulunmamaktadır.' });
+        }
+        const visibleProfile = access === 'full' ? profile : {
+          status: profile.status, answers: profile.answers, isPublicToGroup: true,
+        };
+        return res.json({
+          userId: targetUser.id, name: targetUser.name, company: targetUser.company, profession: targetUser.profession,
+          profile: visibleProfile,
+        });
+      }
 
       if (!profile || profile.status === 'not_started') {
         return res.status(404).json({ error: 'Kullanıcının iş profili bulunmamaktadır.' });
@@ -433,7 +518,7 @@ export function installBusinessProfile(app, { pool, authenticateToken }) {
         error: 'Bu iş profiline erişim yetkiniz bulunmamaktadır. Profil dışarıya kapalıdır.',
       });
     } catch (e) {
-      res.status(500).json({ error: e.message });
+      profileFailure(res, e);
     }
   });
 }

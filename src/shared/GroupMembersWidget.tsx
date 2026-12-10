@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/authStore';
 import { webGroupsApi, WebGroup } from '../api/webGroups';
 import { Card, CardContent, CardHeader, CardTitle } from './Card';
 import { Button } from './Button';
+import { GroupResponsibilities } from '../components/GroupResponsibilities';
 
 const DIAMOND_DATES = ['2026-10-30', '2026-11-12', '2026-11-26', '2026-12-10', '2026-12-24'];
 
@@ -28,7 +29,7 @@ export function GroupMembersWidget() {
     }).catch(() => { if (valid()) setError('Grup bilgileriniz yüklenemedi.'); })
       .finally(() => { if (valid()) setLoading(false); });
     return () => { active = false; };
-  }, [context]);
+  }, [context, user?.id]);
   if (!user?.id) return null;
   const ready = loadedFor === context && !loading && !error;
   const group = ready ? groups.find(g => g.id === selected) : undefined;
@@ -46,7 +47,8 @@ export function GroupMembersWidget() {
           <option value="">Grup seçin</option>{groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
         </select>
         {!group ? <p>Üyeleri ve toplantıları görmek için bir grup seçin.</p> : <>
-          <h3 className="font-semibold">{group.name} — Aktif üyeler ({group.members.length})</h3>
+          <GroupResponsibilities members={group.members} />
+          <h3 className="mt-4 border-t border-slate-200 pt-4 font-semibold">{group.name} — Aktif üyeler ({group.members.length})</h3>
           <ul className="space-y-2 my-3 max-h-72 overflow-y-auto">{group.members.map(m => <li key={m.id}><Link className="text-indigo-700 underline" to={`/profile/${m.id}`}>{m.name}</Link>{m.profession && <p className="text-sm text-gray-600">{m.profession}</p>}</li>)}</ul>
           <div className="flex items-center justify-between mt-4">
             <h3 className="font-semibold">Gelecek toplantılar</h3>

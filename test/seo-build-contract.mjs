@@ -46,8 +46,10 @@ const shell=await readFile('dist/_app.html','utf8');
 assert(shell.includes('noindex, follow') && !shell.includes('rel="canonical"'));
 const dynamic=await readFile('dist/_content.html','utf8');
 assert(!dynamic.includes('rel="canonical"') && !dynamic.includes('noindex'));
-const refRules=redirects.filter(row=>row.source==='/degerlendirme-basvurusu');
-assert(refRules[0].has[0].key==='refId' && refRules[0].destination==='/ziyaretci-basvurusu');
-assert(refRules[1].destination==='/auth/register');
+for (const source of ['/degerlendirme-basvurusu', '/ziyaretci-basvurusu', '/ziyaretci-ol', '/basvuru', '/degerlendirme']) {
+  assert(rewrites.some(row => row.source === source && row.destination === '/_app'));
+  assert(!redirects.some(row => row.source === source));
+  assert(!catalog.some(row => row.path === source));
+}
 assert(redirects.some(row=>row.source==='/is-agi-rehberi/:slug'&&row.destination==='/blog/:slug'));
 console.log('SEO build contract PASS: '+catalog.length+' static pages; single canonical/description/H1; raw content/link/schema; redirects/noindex/sitemap/private/dynamic/404; inspector excluded.');

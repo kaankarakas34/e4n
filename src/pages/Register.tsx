@@ -1,50 +1,24 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '../shared/Card';
 import { Input } from '../shared/Input';
 import { Button } from '../shared/Button';
 import { api } from '../api/api';
 import { LegalModal, LegalTexts } from '../shared/LegalModals';
 import { ProfessionSelect } from '../components/ProfessionSelect';
+import { membershipEntryReferral } from '../utils/membershipEntry';
 import { TURKEY_PROVINCES } from '../../server/src/turkey-provinces.js';
 
 export function Register() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
-  const [submitted, setSubmitted] = useState(false);
+  const [registration, setRegistration] = useState<{ email: string; nextStep?: 'INTRO_REQUEST' } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [modalType, setModalType] = useState<'membership' | 'clarification' | 'explicit' | null>(null);
-  const refParam = searchParams.get('ref') || searchParams.get('referral') || searchParams.get('sponsor');
-  const [referralInput, setReferralInput] = useState(refParam || '');
-  const [referrerPreview, setReferrerPreview] = useState<{ name: string; company?: string | null } | null>(null);
-  const [referralChecking, setReferralChecking] = useState(false);
-
-  useEffect(() => {
-    const code = referralInput || token;
-    if (!code) {
-      setReferrerPreview(null);
-      return;
-    }
-    let active = true;
-    setReferralChecking(true);
-    api.getReferralPreview({ ref: referralInput, token: token || undefined })
-      .then((res: any) => {
-        if (active && res && res.valid && res.referrer) {
-          setReferrerPreview(res.referrer);
-        } else if (active) {
-          setReferrerPreview(null);
-        }
-      })
-      .catch(() => {
-        if (active) setReferrerPreview(null);
-      })
-      .finally(() => {
-        if (active) setReferralChecking(false);
-      });
-    return () => { active = false; };
-  }, [referralInput, token]);
+  const referral = membershipEntryReferral(searchParams);
+  const loginPath = referral ? '/auth/login?' + new URLSearchParams({ ref: referral }) : '/auth/login';
 
   const [formData, setFormData] = useState({
     name: '',
@@ -83,12 +57,17 @@ export function Register() {
     setError('');
     setLoading(true);
     try {
-      await api.requestRegistration({ ...formData, token, ref: referralInput.trim() || undefined });
-      setSubmitted(true);
-    } catch (error: any) {
-      console.error('Registration error:', error);
+      const result = await api.requestRegistration({ ...formData, token, ref: referral || undefined });
+      setRegistration({ email: result.email, nextStep: result.nextStep });
+      setFormData(previous => ({ ...previous, password: '', confirmPassword: '' }));
+    } catch (error) {
       let message = 'Kayıt işlemi başarısız. Lütfen tekrar deneyin.';
-      try { const body = JSON.parse(error.responseBody); if (typeof body.error === 'string') message = body.error; } catch {}
+      if (error instanceof Error) {
+        try {
+          const body = JSON.parse(error.message);
+          if (typeof body.error === 'string') message = body.error;
+        } catch { /* Use the fallback for other failures. */ }
+      }
       setError(message);
     } finally {
       setLoading(false);
@@ -159,7 +138,8 @@ export function Register() {
     }
   };
 
-  if (submitted) {
+  if (registration) {
+    const introNext = registration.nextStep === 'INTRO_REQUEST';
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="w-full max-w-md px-4 py-8">
@@ -170,13 +150,15 @@ export function Register() {
               </svg>
             </div>
             <CardTitle className="text-xl font-bold text-gray-900 mb-2">
-              Üyeliğiniz oluşturuldu
+              Hesabınız oluşturuldu
             </CardTitle>
             <p className="text-gray-600 mb-6">
-              Hemen giriş yapabilirsiniz. Gruplara başvurmak için aktif abonelik gerekir.
+              {introNext ? 'Giriş yaptıktan sonra ana sayfanızdan tanışma görüşmesi isteyin.'
+                : 'Hemen giriş yapabilirsiniz. Gruplara başvurmak için aktif abonelik gerekir.'}
             </p>
-            <Button onClick={() => navigate('/auth/login')} variant="primary" className="w-full">
-              Giriş Yap
+            <Button onClick={() => navigate('/auth/login', { state: { registrationEmail: registration.email } })}
+              variant="primary" className="w-full">
+              Giriş yap
             </Button>
           </Card>
         </div>
@@ -190,9 +172,8 @@ export function Register() {
         <Card>
           <CardHeader>
             <CardTitle className="text-center text-2xl font-bold text-red-600">
-              Üye Ol
+              E4N hesabınızı oluşturun
             </CardTitle>
-            <p className="text-center text-sm text-gray-500 mt-2">Şirket bilgilerinizle doğrudan üye olun. Davetiye veya yönetici onayı gerekmez. Grup başvurusu için abonelik gerekir.</p>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-6">
@@ -291,12 +272,13 @@ export function Register() {
 
               <div className="pt-4">
                 <Button disabled={loading} variant="primary" className="w-full h-12 text-lg shadow-lg shadow-red-200">
-                  {loading ? 'İşleniyor...' : 'Üye Ol'}
+                  {loading ? 'İşleniyor…' : 'Hesap oluştur'}
                 </Button>
               </div>
 
               <p className="text-center text-sm text-gray-500">
-                Zaten üyeliğiniz var mı? <a href="/auth/login" className="text-red-600 hover:text-red-500 font-medium">Giriş Yap</a>
+                Hesabınız var mı? <Link to={loginPath}
+                  className="text-red-600 hover:text-red-500 font-medium">Giriş yap</Link>
               </p>
             </form>
           </CardContent>

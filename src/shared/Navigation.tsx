@@ -25,7 +25,7 @@ import {
 import { useNotificationStore } from '../stores/notificationStore';
 import { useEffect } from 'react';
 
-export function Navigation() {
+export function Navigation({ showMemberActivities }: { showMemberActivities: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
@@ -33,6 +33,7 @@ export function Navigation() {
 
   const adminNavigation = [
     { name: 'Dashboard', href: '/dashboard', icon: Home },
+    { name: 'Üyelik Süreci', href: '/admin/membership-journey', icon: Users },
     { name: 'Raporlar', href: '/reports', icon: BarChart3 },
     { name: 'Grup Yönetimi', href: '/admin/groups', icon: Users },
     { name: 'Blog Yönetimi', href: '/admin/blogs', icon: BookOpen },
@@ -44,7 +45,7 @@ export function Navigation() {
   ];
 
   const commonNavigation = [
-    { name: 'Aktiviteler', href: '/activities', icon: Zap },
+    ...(showMemberActivities ? [{ name: 'Aktiviteler', href: '/activities', icon: Zap }] : []),
     { name: 'Üyelik İşlemleri', href: '/membership', icon: CreditCard },
   ];
 
@@ -68,8 +69,9 @@ export function Navigation() {
       navigation.push(managementLink);
     }
 
-    // Add Groups link for everyone
-    navigation.push(groupsLink);
+    if (showMemberActivities) {
+      navigation.push(groupsLink);
+    }
 
     // Add remaining common items
     navigation.push(...commonNavigation);
@@ -125,10 +127,10 @@ export function Navigation() {
           </div>
 
           {/* User dropdown & Notifications */}
-          <div className="hidden lg:ml-6 lg:flex lg:items-center space-x-4">
+          <div className="flex items-center gap-2 lg:ml-6 lg:gap-4">
             {/* Messages */}
             {user && (
-              <Link to="/messages" className="text-gray-400 hover:text-gray-500 relative">
+              <Link to="/messages" className="relative hidden text-gray-400 hover:text-gray-500 lg:block">
                 <MessageCircle className="h-6 w-6" />
               </Link>
             )}
@@ -137,7 +139,7 @@ export function Navigation() {
             <NotificationBell />
 
             {/* User Menu */}
-            <div className="relative ml-2">
+            <div className="relative ml-2 hidden lg:block">
               <div className="flex items-center space-x-3">
                 <div className="text-right">
                   <p className="text-sm font-medium text-gray-900">{user?.name}</p>
@@ -164,15 +166,12 @@ export function Navigation() {
                 </Button>
               </div>
             </div>
-          </div>
-
-          {/* Mobile menu button */}
-          <div className="lg:hidden flex items-center">
+            {/* Mobile menu button */}
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="text-gray-500 hover:text-gray-700"
+              className="text-gray-500 hover:text-gray-700 lg:hidden"
             >
               <span className="sr-only">Open main menu</span>
               {isMobileMenuOpen ? (
@@ -265,7 +264,10 @@ export function Navigation() {
 function NotificationBell() {
   const { unreadCount, fetchNotifications } = useNotificationStore();
   const { user } = useAuthStore();
+  const { key } = useLocation();
   const [isOpen, setIsOpen] = useState(false);
+
+  useEffect(() => { setIsOpen(false); }, [key]);
 
   useEffect(() => {
     if (user?.id) fetchNotifications(user.id);
@@ -274,7 +276,10 @@ function NotificationBell() {
   return (
     <div className="relative">
       <button
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => {
+          setIsOpen(!isOpen);
+          if (!isOpen && user?.id) void fetchNotifications(user.id);
+        }}
         aria-label="Bildirimler" aria-expanded={isOpen}
         className="text-gray-400 hover:text-gray-500 relative p-1"
       >
@@ -285,7 +290,7 @@ function NotificationBell() {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 bg-white rounded-md shadow-lg py-1 ring-1 ring-black ring-opacity-5 z-50">
+        <div className="fixed inset-x-3 top-14 z-50 rounded-md bg-white py-1 shadow-lg ring-1 ring-black ring-opacity-5 lg:absolute lg:inset-x-auto lg:right-0 lg:top-full lg:mt-2 lg:w-80">
           <div className="px-4 py-2 border-b border-gray-100 flex justify-between items-center">
             <span className="text-sm font-semibold text-gray-700">Bildirimler</span>
             {unreadCount > 0 && <span className="text-xs text-red-500">{unreadCount} yeni</span>}

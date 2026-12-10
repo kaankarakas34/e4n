@@ -689,14 +689,15 @@ export function AdminCRM() {
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
           <div>
             <h1 className="text-3xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-              CRM Yönetimi
+              CRM Kayıtları
             </h1>
             <p className="text-slate-500 text-sm mt-1">
-              Başvuruları kanallara göre filtreleyin, Kanban board üzerinde sürükleyip bırakarak yönetin.
+              İletişim, pazarlama ve geçmiş başvuru kayıtlarını takip edin.
             </p>
           </div>
           
           <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={() => navigate('/admin/membership-journey')} variant="outline" size="sm">Üyelik Sürecini Aç</Button>
             <Button onClick={fetchLeads} variant="outline" size="sm" className="h-10 border-slate-200">
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </Button>
@@ -733,7 +734,7 @@ export function AdminCRM() {
             onClick={() => { setCrmTab('evaluation'); setSearchTerm(''); }}
             className={`p-2.5 px-4 rounded-xl transition-all flex items-center gap-2 text-xs font-bold ${crmTab === 'evaluation' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-655 hover:bg-slate-100'}`}
           >
-            <FileText className="w-3.5 h-3.5" /> Değerlendirme Formları
+            <FileText className="w-3.5 h-3.5" /> Eski Değerlendirme Formları
             <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${crmTab === 'evaluation' ? 'bg-white text-slate-900' : 'bg-slate-100 text-slate-600'}`}>
               {leads.filter(l => l.status !== 'REJECTED' && l.status !== 'FULL_SEAT' && l.source === 'on_degerlendirme').length}
             </span>

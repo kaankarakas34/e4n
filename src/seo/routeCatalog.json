@@ -168,14 +168,6 @@
     "lastmod": "2026-10-12"
   },
   {
-    "path": "/ziyaretci-basvurusu",
-    "component": "DegerlendirmeBasvurusu",
-    "title": "Ziyaretçi Başvurusu | Event4Network",
-    "description": "Event4Network’e katılım ön değerlendirme süreciyle ilerler. İş profilinizi, profesyonel deneyiminizi ve topluluğa katabileceğiniz değeri paylaşarak başvurunuzu iletin.",
-    "index": true,
-    "lastmod": "2026-10-12"
-  },
-  {
     "path": "/rehber",
     "component": "MemberHandbook",
     "title": "E4N Üye Çalışma Rehberi | Event4Network",

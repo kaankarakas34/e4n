@@ -1,3 +1,4 @@
+import { membershipPilotEnabled } from './membership-pilot.js';
 import nodemailer from 'nodemailer';
 import {beginGroupMutation,groupError,isUuid,enforceGroupCapacity,sendGroupMutationError} from './group-capacity.js';
 import {setMembershipOperationContext} from './membership-operation-context.js';
@@ -81,6 +82,7 @@ export function installGroupApplications(app,{pool,authenticateToken}){
    return {ownerId:req.user.id,hasSubscription:!!subscribed(u),geographyEnabled:false,removal_ban:removalBan,groups:groups.map(g=>{const presidents=g.members.filter(m=>m.president);const count=g.members.length-presidents.length;return {...g,member_count:count,capacity:35,available_seats:Math.max(0,35-count),president:presidents.length===1?presidents[0].name:null,president_ready:presidents.length===1||presidents.length===0&&adminAvailable};})};
   }));
  app.post('/api/groups/:id/join',authenticateToken,route(async(c,req)=>{
+  if(membershipPilotEnabled())throw groupError('VISIT_RIGHT_REQUIRED','Grup üyeliği için atanan ziyaret hakkıyla ilerleyin.',403);
   if(!isUuid(req.params.id)||Object.keys(req.body??{}).length||Object.keys(req.query).length)throw groupError('INVALID_REQUEST','Geçersiz başvuru.',400);
   const u=(await c.query('SELECT account_status,subscription_plan,subscription_end_date,business_profile FROM users WHERE id=$1 FOR UPDATE',[req.user.id])).rows[0];
   if(!subscribed(u))throw groupError('SUBSCRIPTION_REQUIRED','Gruba başvurmak için aktif abonelik gerekir.',403);

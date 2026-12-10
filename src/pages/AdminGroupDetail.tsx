@@ -6,9 +6,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '../shared/Card';
 import { Button } from '../shared/Button';
 import { api } from '../api/api';
 import {useGroupMemberActions} from '../hooks/useGroupMemberActions';
+import { useMembershipPilotMode } from '../hooks/useMembershipPilotMode';
 import { adminGroupDetailApi, groupMoney, groupRecordStatus } from '../api/adminGroupDetail';
 import type { AdminGroupDetailSnapshot } from '../api/adminGroupDetail';
-import { GroupApplicationQueue } from '../components/GroupApplicationQueue';
+import { GroupMembershipPanel } from '../components/GroupMembershipPanel';
+import { CoordinatorAssignment } from '../components/CoordinatorAssignment';
 import { Layers, Users, ArrowLeft, BarChart3, DollarSign, Calendar, UserPlus, Trash2, Send, FileCheck } from 'lucide-react';
 
 export function AdminGroupDetail() {
@@ -16,6 +18,10 @@ export function AdminGroupDetail() {
     const navigate = useNavigate();
     const location = useLocation();
     const { user, token } = useAuthStore();
+    const legacyInvite = useMembershipPilotMode(user?.id, user?.role === 'ADMIN') === 'legacy';
+    const visitCandidate = location.state?.introVisit;
+    const initialVisitEmail = user?.role === 'ADMIN' && visitCandidate?.ownerId === user.id
+        && typeof visitCandidate.email === 'string' ? visitCandidate.email : undefined;
     const [isSaving, setIsSaving] = useState(false);
     const [data, setData] = useState<any>(null);
     const [members, setMembers] = useState<any[]>([]); // Use 'members' to match rendering usage
@@ -67,7 +73,7 @@ export function AdminGroupDetail() {
         finally{presidentLock.current=false;setPresidentBusy(false);}
     }
     const currentContext = useRef(readContext); currentContext.current = readContext;
-    useEffect(() => { setShowEditModal(false); setIsSaving(false); setPresidentNotice({groupTitle:'',text:''}); }, [readContext]);
+    useEffect(() => { setShowEditModal(false); setAssignModalOpen(false); setIsSaving(false); setPresidentNotice({groupTitle:'',text:''}); }, [readContext]);
 
     // Dynamic Stats
     const stats = {
@@ -76,7 +82,12 @@ export function AdminGroupDetail() {
         activeMembers: members.filter(m => m.status === 'ACTIVE').length,
     };
 
-    const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'ATTENDANCE' | 'VISITORS' | 'APPLICATIONS' | 'REFERRALS' | 'MEETINGS'>('OVERVIEW');
+    const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'ATTENDANCE' | 'VISITORS' | 'APPLICATIONS' | 'REFERRALS' | 'MEETINGS'>(
+        new URLSearchParams(location.search).get('tab') === 'applications' ? 'APPLICATIONS' : 'OVERVIEW');
+
+    useEffect(() => {
+        if (new URLSearchParams(location.search).get('tab') === 'applications') setActiveTab('APPLICATIONS');
+    }, [location.search]);
 
     useEffect(() => {
         let cancelled = false;
@@ -141,7 +152,6 @@ export function AdminGroupDetail() {
         return <div className="p-8">Erişim Kısıtlı</div>;
     }
 
-    const isAdminView = true;
 
     if (!id) return <div className="p-8">Geçersiz detay bağlantısı.</div>;
 
@@ -411,7 +421,7 @@ export function AdminGroupDetail() {
                             {tab === 'OVERVIEW' ? 'Genel Bakış' :
                                 tab === 'ATTENDANCE' ? 'Yoklama' :
                                     tab === 'VISITORS' ? 'Ziyaretçiler' :
-                                        tab === 'APPLICATIONS' ? 'Başvurular' : 'Yönlendirmeler'}
+                                        tab === 'APPLICATIONS' ? 'Üyelik' : 'Yönlendirmeler'}
                         </button>
                     ))}
                 </div>
@@ -816,8 +826,11 @@ export function AdminGroupDetail() {
 
                 {activeTab === 'VISITORS' && (
                     <Card>
-                        <CardHeader className="flex items-center justify-between">
+                        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
                             <CardTitle>Ziyaretçi Listesi</CardTitle>
+                            {!legacyInvite && <Button variant="outline" onClick={() => {
+                                navigate('/admin/groups/' + id + '?tab=applications&section=tracking');
+                            }}>Üyelik takibini aç</Button>}
                         </CardHeader>
                         <CardContent>
                             {visitors.length > 0 ? (
@@ -858,7 +871,7 @@ export function AdminGroupDetail() {
                                                         </span>
                                                     </td>
                                                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                                        {isAdminView && !['CONVERTED','JOINED'].includes(visitor.status) && (
+                                                        {legacyInvite && !['CONVERTED','JOINED'].includes(visitor.status) && (
                                                             <Button
                                                                 variant="ghost"
                                                                 size="sm"
@@ -879,7 +892,7 @@ export function AdminGroupDetail() {
                                                                 Üyelik Maili Gönder
                                                             </Button>
                                                         )}
-                                                        {(user.role === 'ADMIN' || (user.role === 'PRESIDENT' && members.find(m => m.user_id === user.id)?.role === 'PRESIDENT')) && (
+                                                        {!visitor.membership_visit && (user.role === 'ADMIN' || (user.role === 'PRESIDENT' && members.find(m => m.user_id === user.id)?.role === 'PRESIDENT')) && (
                                                             <Button
                                                                 variant="ghost"
                                                                 size="sm"
@@ -915,13 +928,10 @@ export function AdminGroupDetail() {
                     </Card>
                 )}
 
-                {activeTab === 'APPLICATIONS' && (
-                    <div className="space-y-6">
-                        <GroupApplicationQueue 
-                            groupId={id!} 
-                            onChanged={() => setRetryCount(count => count + 1)} 
-                        />
-                    </div>
+                {activeTab === 'APPLICATIONS' && id && (
+                    <GroupMembershipPanel key={user?.id + ':' + id} groupId={id}
+                        initialVisitEmail={initialVisitEmail}
+                        onChanged={() => setRetryCount(count => count + 1)} />
                 )}
 
                 {/* SYNERGY TAB */}
@@ -978,7 +988,16 @@ export function AdminGroupDetail() {
 
 
                 {/* Assign Role Modal */}
-                {assignModalOpen && (
+                {assignModalOpen && targetRoleDef?.group_title === 'ONE_TO_ONE_COORD' && user.role === 'ADMIN' && (
+                    <CoordinatorAssignment ownerId={user.id} groupId={id} members={members} current={currentAssignee}
+                        onClose={() => setAssignModalOpen(false)}
+                        onSaved={() => {
+                            setAssignModalOpen(false);
+                            setPresidentNotice({ groupTitle: 'ONE_TO_ONE_COORD', text: 'Koordinatör ataması kaydedildi.' });
+                            setRetryCount(count => count + 1);
+                        }} />
+                )}
+                {assignModalOpen && targetRoleDef?.group_title !== 'ONE_TO_ONE_COORD' && (
                     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
                         <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6">
                             <h3 className="text-lg font-bold text-gray-900 mb-2">

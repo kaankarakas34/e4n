@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { UserSelect } from '../components/UserSelect';
+import { CoordinatorAssignment } from '../components/CoordinatorAssignment';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import { Card, CardContent, CardHeader, CardTitle } from '../shared/Card';
@@ -40,7 +41,7 @@ export function GroupDetail() {
     const readContext = `${user?.id}:${user?.role}:${token}:${id}`;
     const memberActions=useGroupMemberActions({scope:readContext,kind:'group',groupId:id,onMembers:setMembers,onRefresh:()=>setRetryCount(count=>count+1)});
     const currentContext=useRef(readContext);currentContext.current=readContext;
-    useEffect(()=>{setShowEditModal(false);setIsSaving(false);saveBusy.current=false;},[readContext]);
+    useEffect(()=>{setShowEditModal(false);setAssignModalOpen(false);setIsSaving(false);saveBusy.current=false;},[readContext]);
 
     // Dynamic Stats
     const stats = {
@@ -937,7 +938,12 @@ export function GroupDetail() {
 
 
                 {/* Assign Role Modal */}
-                {assignModalOpen && (
+                {assignModalOpen && id && targetRoleDef?.group_title === 'ONE_TO_ONE_COORD' && user.role === 'ADMIN' && (
+                    <CoordinatorAssignment ownerId={user.id} groupId={id} members={members} current={currentAssignee}
+                        onClose={() => setAssignModalOpen(false)}
+                        onSaved={() => { setAssignModalOpen(false); setRetryCount(count => count + 1); }} />
+                )}
+                {assignModalOpen && targetRoleDef?.group_title !== 'ONE_TO_ONE_COORD' && (
                     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
                         <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6">
                             <h3 className="text-lg font-bold text-gray-900 mb-2">

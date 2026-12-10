@@ -7,8 +7,6 @@ if (duplicatePaths.length) throw new Error('Duplicate application routes: ' + [.
 export const redirects = [...appSource.matchAll(/<Route\s+path="([^"]+)"\s+element=\{<Navigate to="([^"]+)" replace \/>\}\s*\/>/g)].map(m => ({ source: m[1], destination: m[2], statusCode: 301 }));
 redirects.push(
   { source: '/is-agi-rehberi/:slug', destination: '/blog/:slug', statusCode: 301 },
-  { source: '/degerlendirme-basvurusu', destination: '/ziyaretci-basvurusu', has: [{ type: 'query', key: 'refId' }], statusCode: 301 },
-  { source: '/degerlendirme-basvurusu', destination: '/auth/register', statusCode: 301 },
 );
 const redirectedPages = catalog.filter(page => redirects.some(rule => rule.source === page.path));
 if (redirectedPages.length) throw new Error('Published pages must not redirect: ' + redirectedPages.map(page => page.path).join(', '));

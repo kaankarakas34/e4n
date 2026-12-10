@@ -5,16 +5,25 @@ import { Card, CardContent } from '../shared/Card';
 import { Button } from '../shared/Button';
 import { Modal } from '../shared/Modal';
 import { Edit, Trash2, Plus, BookOpen, Video, FileText, CheckCircle, Award } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/api';
 import { DocumentsPage } from './DocumentsPage';
+import { OrientationProgramAdmin } from '../components/OrientationProgramAdmin';
+import { HeadlessLmsCourseAdmin } from '../components/HeadlessLmsCourseAdmin';
+import { HeadlessLmsAuthoringAdmin } from '../components/HeadlessLmsAuthoringAdmin';
+import { HeadlessCeuReviewAdmin } from '../components/HeadlessCeuReviewAdmin';
 
 export function AdminLMS() {
     const navigate = useNavigate();
+    const [params, setParams] = useSearchParams();
     const { user } = useAuthStore();
     const { courses, fetchCourses, deleteCourse } = useLMSStore();
 
     const [activeTab, setActiveTab] = useState<'courses' | 'documents' | 'exams'>('courses');
+    const [catalogueRevision, setCatalogueRevision] = useState(0);
+    const [authoringRevision, setAuthoringRevision] = useState(0);
+    const draftParam = params.get('taslak') ?? '';
+    const initialDraftId = /^[a-z0-9_-]{1,128}$/i.test(draftParam) ? draftParam : '';
 
     // Exam State
     const [exams, setExams] = useState<any[]>([]);
@@ -38,6 +47,18 @@ export function AdminLMS() {
         <div className="min-h-screen bg-gray-50 p-8">
             <div className="max-w-7xl mx-auto">
                 <h1 className="text-3xl font-bold text-gray-900 mb-6">Eğitim Yönetim Merkezi</h1>
+                <HeadlessCeuReviewAdmin key={user.id} userId={user.id} />
+                <HeadlessLmsAuthoringAdmin key={user.id} userId={user.id} initialDraftId={initialDraftId}
+                    onDraftClosed={() => {
+                        if (!initialDraftId) return;
+                        const next = new URLSearchParams(params);
+                        next.delete('taslak');
+                        setParams(next, { replace: true });
+                    }}
+                    onPublished={() => setAuthoringRevision(value => value + 1)} />
+                <HeadlessLmsCourseAdmin key={user.id + ':' + authoringRevision} userId={user.id}
+                    onCourseSelected={() => setCatalogueRevision(value => value + 1)} />
+                <OrientationProgramAdmin key={user.id} ownerId={user.id} catalogueRevision={catalogueRevision} />
 
                 {/* Tabs */}
                 <div className="flex space-x-4 mb-8 border-b">
@@ -103,8 +124,8 @@ export function AdminLMS() {
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4">
-                                                <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${course.status === 'PUBLISHED' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
-                                                    {course.status}
+                                                <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${['ACTIVE', 'PUBLISHED'].includes(course.status) ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
+                                                    {['ACTIVE', 'PUBLISHED'].includes(course.status) ? 'Yayında' : course.status === 'DRAFT' ? 'Taslak' : course.status}
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4 text-right">

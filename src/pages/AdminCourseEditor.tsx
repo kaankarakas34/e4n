@@ -1,312 +1,231 @@
-import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { useLMSStore } from '../stores/lmsStore';
-import { Card, CardContent, CardHeader, CardTitle } from '../shared/Card';
-import { Button } from '../shared/Button';
-import { ArrowLeft, Plus, Trash2, Save, GripVertical, Video, FileText, HelpCircle } from 'lucide-react';
-import { Course, Lesson } from '../types';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/api';
+import { Button } from '../shared/Button';
+import { LegacyLmsMigrationAdmin } from '../components/LegacyLmsMigrationAdmin';
+
+type Course = { id: string; title: string; description: string | null; status: string };
+type Material = { id: string; type: 'video' | 'doc'; title: string; url: string };
+type Lesson = { id: string; title: string; order_index: number; materials: Material[] };
+
+const inputClass = 'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm';
+const labelClass = 'block text-sm font-medium text-slate-800';
+
+function readText(data: FormData, field: string) {
+    return String(data.get(field) ?? '').trim();
+}
+
+function formData(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    return new FormData(event.currentTarget);
+}
 
 export function AdminCourseEditor() {
     const { id } = useParams<{ id: string }>();
+    return id ? <CourseEditor key={id} courseId={id} /> : null;
+}
+
+function CourseEditor({ courseId }: { courseId: string }) {
     const navigate = useNavigate();
-    const { courses, fetchCourses, createCourse, updateCourse, lessons, fetchLessons, createLesson, updateLesson, deleteLesson } = useLMSStore();
-
-    const isNew = id === 'new';
-    const [courseData, setCourseData] = useState<Partial<Course>>({
-        title: '',
-        description: '',
-        category: 'NETWORKING',
-        level: 'BEGINNER',
-        status: 'DRAFT',
-        thumbnail_url: ''
-    });
-
-    // Local lessons state for UI before proper store sync or for new courses
-    const [localLessons, setLocalLessons] = useState<Partial<Lesson>[]>([]);
-    const [isSaving, setIsSaving] = useState(false);
+    const isNew = courseId === 'new';
+    const [course, setCourse] = useState<Course | null>(null);
+    const [lessons, setLessons] = useState<Lesson[]>([]);
+    const [readError, setReadError] = useState(false);
+    const [revision, setRevision] = useState(0);
+    const [sourceRevision, setSourceRevision] = useState(0);
+    const [busy, setBusy] = useState(false);
+    const [notice, setNotice] = useState('');
+    const [error, setError] = useState('');
 
     useEffect(() => {
-        if (!isNew && id) {
-            const existing = courses.find(c => c.id === id);
-            if (existing) {
-                setCourseData(existing);
-                fetchLessons(id);
-            } else {
-                fetchCourses().then(() => {
-                    // retry find? handled by reactive store usually but here dependent on effect
-                });
-            }
-        }
-    }, [id, courses, fetchCourses]);
+        if (isNew) return;
+        let active = true;
+        Promise.all([api.lmsCourseDetail(courseId), api.lmsCourseLessons(courseId)])
+            .then(([savedCourse, savedLessons]) => {
+                if (!active) return;
+                setCourse(savedCourse);
+                setLessons(savedLessons);
+            })
+            .catch(() => { if (active) setReadError(true); });
+        return () => { active = false; };
+    }, [courseId, isNew, revision]);
 
-    useEffect(() => {
-        if (!isNew && id) {
-            setLocalLessons(lessons.filter(l => l.course_id === id));
-        }
-    }, [lessons, id, isNew]);
-
-    const handleSaveCourse = async () => {
-        setIsSaving(true);
+    async function save(work: () => Promise<void>, success: string, failure: string) {
+        if (busy) return;
+        setBusy(true);
+        setNotice('');
+        setError('');
         try {
-            if (isNew) {
-                await api.lmsCreateCourse({
-                    title: courseData.title || 'Yeni Kurs',
-                    description: courseData.description || '',
-                    status: courseData.status || 'ACTIVE'
-                });
-                alert('Kurs başarıyla oluşturuldu.');
-                navigate('/admin/lms');
-            } else if (id) {
-                await api.lmsUpdateCourse(id, courseData);
-                await updateCourse(id, courseData);
-                alert('Kurs bilgileri güncellendi.');
-            }
-        } catch (e) {
-            console.error(e);
-            alert('Hata oluştu');
+            await work();
+            setSourceRevision(value => value + 1);
+            setNotice(success);
+        } catch {
+            setError(failure);
         } finally {
-            setIsSaving(false);
+            setBusy(false);
         }
-    };
+    }
 
-    const handleAddLesson = () => {
-        const newLesson: Partial<Lesson> = {
-            id: 'temp-' + Date.now(),
-            title: 'Yeni Ders',
-            content_type: 'VIDEO',
-            duration: 10,
-            course_id: id || 'temp'
-        };
-        setLocalLessons([...localLessons, newLesson]);
-        // If not new course, we should probably persist immediately or wait for "Save Lesson"?
-        // Usually UX expects "Save Course" to save all, or distinct saves.
-        // I'll assume distinct save per lesson for simplicity in this detail view, or just UI manipulation.
-        if (!isNew && id) {
-            createLesson(newLesson as any, id);
-        }
-    };
-
-    const handleDeleteLesson = (lessonId: string) => {
-        if (confirm('Dersi silmek istediğinize emin misiniz?')) {
-            if (!isNew && id && !lessonId.startsWith('temp-')) {
-                deleteLesson(lessonId);
+    function saveCourse(event: FormEvent<HTMLFormElement>) {
+        const data = formData(event);
+        const title = readText(data, 'title');
+        if (!title) return;
+        const fields = { title, description: readText(data, 'description'), status: readText(data, 'status') };
+        void save(async () => {
+            if (isNew) {
+                const created: Course = await api.lmsCreateCourse(fields);
+                navigate('/admin/lms/course/' + created.id, { replace: true });
             } else {
-                setLocalLessons(localLessons.filter(l => l.id !== lessonId));
+                setCourse(await api.lmsUpdateCourse(courseId, fields));
             }
-        }
-    };
+        }, 'Kurs kaydedildi.', 'Kurs kaydedilemedi.');
+    }
 
-    const handleUpdateLesson = (lessonId: string, field: string, value: any) => {
-        const updated = localLessons.map(l => l.id === lessonId ? { ...l, [field]: value } : l);
-        setLocalLessons(updated);
-        // Auto-save debounce could be better, but for now explicit save button next to lesson?
-        // Or just update store on blur?
-    };
+    function addLesson(event: FormEvent<HTMLFormElement>) {
+        const form = event.currentTarget;
+        const title = readText(formData(event), 'title');
+        if (!title) return;
+        const orderIndex = lessons.length ? Math.max(...lessons.map(lesson => lesson.order_index)) + 1 : 0;
+        void save(async () => {
+            const created = await api.lmsCreateLesson(courseId, { title, order_index: orderIndex });
+            setLessons(current => [...current, { ...created, materials: [] }]);
+            form.reset();
+        }, 'Ders eklendi.', 'Ders eklenemedi.');
+    }
+
+    function saveLesson(event: FormEvent<HTMLFormElement>, lessonId: string) {
+        const title = readText(formData(event), 'title');
+        if (!title) return;
+        void save(async () => {
+            const updated = await api.lmsUpdateLesson(lessonId, { title });
+            setLessons(current => current.map(lesson => lesson.id === lessonId ? { ...lesson, title: updated.title } : lesson));
+        }, 'Ders kaydedildi.', 'Ders kaydedilemedi.');
+    }
+
+    function deleteLesson(lesson: Lesson) {
+        if (!window.confirm(`“${lesson.title}” dersi ve bağlı materyalleri silinsin mi?`)) return;
+        void save(async () => {
+            await api.lmsDeleteLesson(lesson.id);
+            setLessons(current => current.filter(item => item.id !== lesson.id));
+        }, 'Ders silindi.', 'Ders silinemedi.');
+    }
+
+    function addMaterial(event: FormEvent<HTMLFormElement>, lessonId: string) {
+        const form = event.currentTarget;
+        const data = formData(event);
+        const title = readText(data, 'title');
+        const url = readText(data, 'url');
+        const type = readText(data, 'type');
+        if (!title || !url) return;
+        const link = URL.canParse(url) ? new URL(url) : null;
+        if (!link || !['http:', 'https:'].includes(link.protocol) || link.username || link.password) {
+            setNotice('');
+            setError('Geçerli bir web bağlantısı girin.');
+            return;
+        }
+        void save(async () => {
+            const material = await api.lmsCreateMaterial(lessonId, { title, url, type });
+            setLessons(current => current.map(lesson => lesson.id === lessonId
+                ? { ...lesson, materials: [...lesson.materials, material] }
+                : lesson));
+            form.reset();
+        }, 'Materyal eklendi.', 'Materyal eklenemedi.');
+    }
 
     return (
-        <div className="min-h-screen bg-gray-50 p-8">
-            <div className="max-w-5xl mx-auto">
-                {/* Header */}
-                <div className="flex items-center justify-between mb-8">
-                    <div className="flex items-center">
-                        <Button variant="ghost" onClick={() => navigate('/admin/lms')} className="mr-4">
-                            <ArrowLeft className="h-5 w-5" />
-                        </Button>
-                        <div>
-                            <h1 className="text-2xl font-bold text-gray-900">
-                                {isNew ? 'Yeni Kurs Oluştur' : 'Kurs Düzenle'}
-                            </h1>
-                            <p className="text-sm text-gray-500">
-                                {isNew ? 'Temel bilgileri ve müfredatı giriniz.' : courseData.title}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex gap-2">
-                        <Button variant="outline" onClick={() => navigate('/admin/lms')}>İptal</Button>
-                        <Button onClick={handleSaveCourse} disabled={isSaving}>
-                            <Save className="h-4 w-4 mr-2" />
-                            {isSaving ? 'Kaydediliyor...' : 'Kaydet'}
-                        </Button>
-                    </div>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                    {/* Left: Basic Info */}
-                    <div className="lg:col-span-1 space-y-6">
-                        <Card>
-                            <CardHeader><CardTitle>Temel Bilgiler</CardTitle></CardHeader>
-                            <CardContent className="space-y-4">
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">Başlık</label>
-                                    <input
-                                        type="text"
-                                        className="mt-1 block w-full border rounded-md p-2"
-                                        value={courseData.title}
-                                        onChange={e => setCourseData({ ...courseData, title: e.target.value })}
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">Kategori</label>
-                                    <select
-                                        className="mt-1 block w-full border rounded-md p-2"
-                                        value={courseData.category}
-                                        onChange={e => setCourseData({ ...courseData, category: e.target.value as any })}
-                                    >
-                                        <option value="NETWORKING">Networking</option>
-                                        <option value="SALES">Satış</option>
-                                        <option value="LEADERSHIP">Liderlik</option>
-                                        <option value="COMMUNICATION">İletişim</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">Seviye</label>
-                                    <select
-                                        className="mt-1 block w-full border rounded-md p-2"
-                                        value={courseData.level}
-                                        onChange={e => setCourseData({ ...courseData, level: e.target.value as any })}
-                                    >
-                                        <option value="BEGINNER">Başlangıç</option>
-                                        <option value="INTERMEDIATE">Orta</option>
-                                        <option value="ADVANCED">İleri</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">Durum</label>
-                                    <select
-                                        className="mt-1 block w-full border rounded-md p-2"
-                                        value={courseData.status}
-                                        onChange={e => setCourseData({ ...courseData, status: e.target.value as any })}
-                                    >
+        <div className="min-h-screen bg-gray-50">
+            <main className="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
+                <header>
+                    <Link to="/admin/lms" className="text-sm font-medium text-indigo-700 underline">E-Akademi yönetimi</Link>
+                    <h1 className="mt-2 text-2xl font-bold text-slate-900">{isNew ? 'Yeni kurs' : 'Kurs düzenle'}</h1>
+                </header>
+                {readError && <div className="flex flex-wrap items-center gap-3">
+                    <p role="alert" className="text-red-800">Kurs yüklenemedi.</p>
+                    <Button type="button" variant="outline" onClick={() => {
+                        setReadError(false);
+                        setRevision(value => value + 1);
+                    }}>Tekrar dene</Button>
+                </div>}
+                {!isNew && !course && !readError && <p role="status">Kurs yükleniyor…</p>}
+                {notice && <p role="status" className="text-sm text-green-800">{notice}</p>}
+                {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+                {course && <LegacyLmsMigrationAdmin courseId={courseId} sourceRevision={sourceRevision} />}
+                {(isNew || course) && (
+                    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+                        <form onSubmit={saveCourse} className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
+                            <h2 className="mb-4 text-lg font-semibold">Kurs bilgileri</h2>
+                            <fieldset disabled={busy} className="space-y-3">
+                                <label className={labelClass}>Kurs başlığı
+                                    <input name="title" required defaultValue={course?.title} className={inputClass} />
+                                </label>
+                                <label className={labelClass}>Açıklama
+                                    <textarea name="description" rows={4} defaultValue={course?.description ?? ''} className={inputClass} />
+                                </label>
+                                <label className={labelClass}>Durum
+                                    <select name="status" defaultValue={course?.status ?? 'DRAFT'} className={inputClass}>
                                         <option value="DRAFT">Taslak</option>
-                                        <option value="PUBLISHED">Yayında</option>
-                                        <option value="ARCHIVED">Arşiv</option>
+                                        <option value="ACTIVE">Yayında</option>
+                                        {course && !['DRAFT', 'ACTIVE'].includes(course.status) && (
+                                            <option value={course.status} disabled>{course.status}</option>
+                                        )}
                                     </select>
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">Görsel URL</label>
-                                    <input
-                                        type="text"
-                                        className="mt-1 block w-full border rounded-md p-2 text-xs"
-                                        value={courseData.thumbnail_url || ''}
-                                        onChange={e => setCourseData({ ...courseData, thumbnail_url: e.target.value })}
-                                    />
-                                    {courseData.thumbnail_url && (
-                                        <img src={courseData.thumbnail_url} alt="Preview" className="mt-2 h-32 w-full object-cover rounded" />
-                                    )}
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700">Açıklama</label>
-                                    <textarea
-                                        className="mt-1 block w-full border rounded-md p-2"
-                                        rows={4}
-                                        value={courseData.description}
-                                        onChange={e => setCourseData({ ...courseData, description: e.target.value })}
-                                    />
-                                </div>
-                            </CardContent>
-                        </Card>
+                                </label>
+                                <Button type="submit">Kursu kaydet</Button>
+                            </fieldset>
+                        </form>
+                        {course && <section aria-labelledby="course-lessons" className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5">
+                            <h2 id="course-lessons" className="mb-4 text-lg font-semibold">Dersler</h2>
+                            <form onSubmit={addLesson}>
+                                <fieldset disabled={busy} className="flex flex-wrap items-end gap-2">
+                                    <label className={labelClass + ' min-w-0 flex-1'}>Yeni ders başlığı
+                                        <input name="title" required className={inputClass} />
+                                    </label>
+                                    <Button type="submit" variant="outline">Ders ekle</Button>
+                                </fieldset>
+                            </form>
+                            <ul className="mt-3 divide-y divide-slate-200">
+                                {lessons.map(lesson => <li key={lesson.id} className="space-y-4 py-4">
+                                    <form onSubmit={event => saveLesson(event, lesson.id)}>
+                                        <fieldset disabled={busy} className="flex flex-wrap items-end gap-2">
+                                            <label className={labelClass + ' min-w-0 flex-1'}>Ders başlığı
+                                                <input name="title" required defaultValue={lesson.title} className={inputClass} />
+                                            </label>
+                                            <Button type="submit" variant="outline" size="sm">Dersi kaydet</Button>
+                                            <Button type="button" variant="ghost" size="sm" onClick={() => deleteLesson(lesson)}>Dersi sil</Button>
+                                        </fieldset>
+                                    </form>
+                                    {lesson.materials.length > 0 && <ul className="space-y-1 text-sm text-slate-700">
+                                        {lesson.materials.map(material => <li key={material.id} className="break-words">
+                                            <span className="mr-2 text-xs text-slate-600">{material.type === 'video' ? 'Video' : 'Doküman'}</span>
+                                            {material.title}
+                                        </li>)}
+                                    </ul>}
+                                    <details>
+                                        <summary className="w-fit cursor-pointer text-sm font-medium text-indigo-700">Materyal ekle</summary>
+                                        <form onSubmit={event => addMaterial(event, lesson.id)} className="mt-3">
+                                            <fieldset disabled={busy} className="space-y-3">
+                                                <label className={labelClass}>Tür
+                                                    <select name="type" defaultValue="video" className={inputClass}>
+                                                        <option value="video">Video</option>
+                                                        <option value="doc">Doküman</option>
+                                                    </select>
+                                                </label>
+                                                <label className={labelClass}>Materyal başlığı
+                                                    <input name="title" required className={inputClass} />
+                                                </label>
+                                                <label className={labelClass}>Materyal bağlantısı
+                                                    <input name="url" type="url" required className={inputClass} />
+                                                </label>
+                                                <Button type="submit" size="sm">Materyali kaydet</Button>
+                                            </fieldset>
+                                        </form>
+                                    </details>
+                                </li>)}
+                            </ul>
+                        </section>}
                     </div>
-
-                    {/* Right: Curriculum */}
-                    <div className="lg:col-span-2 space-y-6">
-                        <Card>
-                            <CardHeader className="flex flex-row items-center justify-between">
-                                <CardTitle>Ders İçeriği (Müfredat)</CardTitle>
-                                <Button size="sm" onClick={handleAddLesson} disabled={isNew}>
-                                    <Plus className="h-4 w-4 mr-2" />
-                                    Ders Ekle
-                                </Button>
-                            </CardHeader>
-                            <CardContent>
-                                {isNew && (
-                                    <div className="text-center py-8 text-gray-500 bg-gray-50 rounded border border-dashed">
-                                        Ders eklemek için önce kursu oluşturmalısınız.
-                                    </div>
-                                )}
-                                {!isNew && localLessons.length === 0 && (
-                                    <div className="text-center py-8 text-gray-500">
-                                        Henüz ders eklenmemiş.
-                                    </div>
-                                )}
-                                {!isNew && localLessons.map((lesson, index) => (
-                                    <div key={lesson.id} className="bg-white border rounded-lg p-4 mb-4 shadow-sm hover:shadow-md transition-shadow">
-                                        <div className="flex items-start gap-4">
-                                            <div className="mt-2 text-gray-400 cursor-move">
-                                                <GripVertical className="h-5 w-5" />
-                                            </div>
-                                            <div className="flex-1 space-y-3">
-                                                <div className="flex gap-2">
-                                                    <input
-                                                        type="text"
-                                                        className="flex-1 font-medium border-none focus:ring-0 p-0 text-gray-900 placeholder-gray-400"
-                                                        placeholder="Ders Başlığı"
-                                                        value={lesson.title}
-                                                        onChange={(e) => handleUpdateLesson(lesson.id!, 'title', e.target.value)}
-                                                    />
-                                                    <Button variant="ghost" size="sm" onClick={() => handleDeleteLesson(lesson.id!)}>
-                                                        <Trash2 className="h-4 w-4 text-red-500" />
-                                                    </Button>
-                                                </div>
-
-                                                <div className="flex gap-4">
-                                                    <div className="w-1/3">
-                                                        <select
-                                                            className="w-full text-xs border rounded p-1"
-                                                            value={lesson.content_type}
-                                                            onChange={(e) => handleUpdateLesson(lesson.id!, 'content_type', e.target.value)}
-                                                        >
-                                                            <option value="VIDEO">Video</option>
-                                                            <option value="TEXT">Metin</option>
-                                                            <option value="QUIZ">Quiz</option>
-                                                        </select>
-                                                    </div>
-                                                    <div className="w-1/4">
-                                                        <input
-                                                            type="number"
-                                                            className="w-full text-xs border rounded p-1"
-                                                            placeholder="Süre (dk)"
-                                                            value={lesson.duration}
-                                                            onChange={(e) => handleUpdateLesson(lesson.id!, 'duration', parseInt(e.target.value))}
-                                                        />
-                                                    </div>
-                                                </div>
-
-                                                <div>
-                                                    {lesson.content_type === 'VIDEO' && (
-                                                        <div className="flex items-center gap-2">
-                                                            <Video className="h-4 w-4 text-gray-400" />
-                                                            <input
-                                                                type="text"
-                                                                className="flex-1 text-sm border rounded p-1"
-                                                                placeholder="Video URL (Youtube/Vimeo)"
-                                                                value={lesson.content_url || ''}
-                                                                onChange={(e) => handleUpdateLesson(lesson.id!, 'content_url', e.target.value)}
-                                                            />
-                                                        </div>
-                                                    )}
-                                                    {lesson.content_type === 'TEXT' && (
-                                                        <div className="flex items-center gap-2">
-                                                            <FileText className="h-4 w-4 text-gray-400" />
-                                                            <textarea
-                                                                className="flex-1 text-sm border rounded p-1"
-                                                                placeholder="Ders içeriği metni..."
-                                                                rows={2}
-                                                                value={lesson.content_text || ''}
-                                                                onChange={(e) => handleUpdateLesson(lesson.id!, 'content_text', e.target.value)}
-                                                            />
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ))}
-                            </CardContent>
-                        </Card>
-                    </div>
-                </div>
-            </div>
+                )}
+            </main>
         </div>
     );
 }

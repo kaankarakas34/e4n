@@ -1,3 +1,4 @@
+import { membershipPilotEnabled } from './membership-pilot.js';
 import bcrypt from 'bcryptjs';
 import {canonicalProvince} from './turkey-provinces.js';
 import {companyIdentity,companyWriteError} from './company-registration.js';
@@ -31,7 +32,11 @@ export function installNormalRegistration(app,{pool,authLimiter}){
    if(referrer){
     await recordMembershipReferral(client,{userId:rows[0].id,userEmail:email,referrer,source:b.token?'INVITATION_LINK':'REGISTRATION',referralCode:b.ref||b.referralCode||null});
    }
-   await client.query('COMMIT');res.status(201).json(rows[0]);
+   await client.query('COMMIT');
+   res.status(201).json({
+    ...rows[0],
+    ...(membershipPilotEnabled() && { nextStep:'INTRO_REQUEST' }),
+   });
   }catch(e){if(client)await client.query('ROLLBACK').catch(()=>{});const mapped=companyWriteError(e);res.status(mapped?.status??e.status??500).json(mapped??{error:e.status?e.message:'Kayıt oluşturulamadı. Tekrar deneyin.'});}finally{client?.release();}
  });
 }

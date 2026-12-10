@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import { useEventStore } from '../stores/eventStore';
 import { api } from '../api/api';
@@ -26,6 +26,7 @@ type CounterRead = { context: string; loading: boolean; count: number | null; er
 
 export function AdminDashboard() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuthStore();
   const { events, fetchEvents, readLoading: eventsLoading, readError: eventsError, loadedFor: eventsLoadedFor } = useEventStore();
   const context = `${user?.id}:${user?.role}`;
@@ -96,6 +97,10 @@ export function AdminDashboard() {
     );
   }
 
+  if (new URLSearchParams(location.search).has('introRequest') || location.hash === '#tanisma-istekleri') {
+    return <Navigate to={'/admin/membership-journey' + location.search + location.hash} replace />;
+  }
+
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -151,6 +156,14 @@ export function AdminDashboard() {
           <h2 className="text-xl font-bold text-gray-900 mb-6">Hızlı İşlemler</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             <QuickActionCard
+              title="Üyelik Süreci"
+              icon={UserPlus}
+              color="text-indigo-700"
+              bg="bg-indigo-50 hover:bg-indigo-100"
+              onClick={() => navigate('/admin/membership-journey')}
+              description="Adaylar, tanışma, grup ziyareti, teklif, ödeme ve Yeni Üye görevleri."
+            />
+            <QuickActionCard
               title="Etkinlik Yönetimi"
               icon={Calendar}
               color="text-green-600"
@@ -175,20 +188,20 @@ export function AdminDashboard() {
               description="Blog içeriklerini ve SEO ayarlarını düzenleyin."
             />
             <QuickActionCard
-              title="Başvurular"
+              title="Ziyaretçi ve Eğitim Kayıtları"
               icon={UserPlus}
               color="text-purple-600"
               bg="bg-purple-50 hover:bg-purple-100"
               onClick={() => navigate('/admin/visitors')}
-              description="Yeni ziyaretçi başvurularını inceleyin."
+              description="Etkinlik katılımları, eğitim ve eski ziyaretçi kayıtları."
             />
             <QuickActionCard
-              title="CRM Yönetimi"
+              title="CRM Kayıtları"
               icon={FolderKanban}
               color="text-rose-650"
               bg="bg-rose-50 hover:bg-rose-100"
               onClick={() => navigate('/admin/crm')}
-              description="Adayları Kanban ve liste görünümüyle takip edin."
+              description="İletişim, pazarlama ve geçmiş başvurular."
             />
             <QuickActionCard
               title="Üye Yönetimi"

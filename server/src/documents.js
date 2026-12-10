@@ -5,7 +5,20 @@ const roles=['ADMIN','PRESIDENT','VICE_PRESIDENT','MEMBER','SECRETARY_TREASURER'
 const categories=['GENERAL','EDUCATION','LEGAL','MARKETING'];
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const columns='id,title,description,category,filename,mime_type,size_bytes,uploaded_by,allowed_roles,created_at,archived_at';
-const visible=(d,u)=>u.role==='ADMIN'||d.uploaded_by===u.id||!d.allowed_roles.length||d.allowed_roles.includes(u.role);
+export const canViewDocument=(d,u)=>u.role==='ADMIN'||d.uploaded_by===u.id||!d.allowed_roles.length||d.allowed_roles.includes(u.role);
+export async function readDocumentBytes(client, document) {
+  const { rows: [file] } = await client.query('SELECT content FROM document_files WHERE document_id=$1', [document.id]);
+  if (!file || file.content.length !== document.size_bytes) throw fail(500, 'Belge dosyası doğrulanamadı.');
+  return file.content;
+}
+export function sendDocumentAttachment(res, document, bytes) {
+  res.set({
+    'Content-Type': document.mime_type,
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Disposition': `attachment; filename="document"; filename*=UTF-8''${encodeURIComponent(document.filename)}`,
+  });
+  return res.send(bytes);
+}
 const removable=(d,u)=>u.role==='ADMIN'||d.uploaded_by===u.id;
 const output=(d,u)=>{const {archived_at,...row}=d;return {...row,canArchive:removable(d,u)};};
 export function installDocuments(app,{pool,authenticateToken}){
@@ -17,7 +30,7 @@ export function installDocuments(app,{pool,authenticateToken}){
       c=await pool.connect();await c.query(req.method==='GET'?'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY':'BEGIN');
       const {rows:[u]}=await c.query('SELECT id,role FROM users WHERE id=$1',[req.user.id]);if(!u)throw fail(401,'Oturum doğrulanamadı.');
       const result=await fn(req,c,u);await c.query('COMMIT');
-      if(result.bytes){res.set({'Content-Type':result.doc.mime_type,'X-Content-Type-Options':'nosniff','Content-Disposition':`attachment; filename="document"; filename*=UTF-8''${encodeURIComponent(result.doc.filename)}`});res.send(result.bytes);}else res.json(result);
+      if(result.bytes)sendDocumentAttachment(res,result.doc,result.bytes);else res.json(result);
     }catch(e){if(c)await c.query('ROLLBACK').catch(()=>{});if(!e.status)console.error('Document operation failed:',e.message);res.status(e.status||500).json({error:e.status?e.message:'Belge işlemi tamamlanamadı. Yeniden deneyin.'});}finally{c?.release();}
   };
   app.get('/api/documents',authenticateToken,route(async(req,c,u)=>{
@@ -45,8 +58,8 @@ export function installDocuments(app,{pool,authenticateToken}){
   app.get('/api/documents/:id/download',authenticateToken,route(async(req,c,u)=>{
     if(!uuid(req.params.id))throw fail(400,'Geçersiz belge.');
     const d=(await c.query(`SELECT ${columns} FROM document_library WHERE id=$1 AND archived_at IS NULL`,[req.params.id])).rows[0];
-    if(!d||!visible(d,u))throw fail(404,'Belge bulunamadı.');
-    const f=(await c.query('SELECT content FROM document_files WHERE document_id=$1',[d.id])).rows[0];if(!f||f.content.length!==d.size_bytes)throw fail(500,'Belge dosyası doğrulanamadı.');return {doc:d,bytes:f.content};
+    if(!d||!canViewDocument(d,u))throw fail(404,'Belge bulunamadı.');
+    return {doc:d,bytes:await readDocumentBytes(c,d)};
   }));
   app.delete('/api/documents/:id',authenticateToken,route(async(req,c,u)=>{
     if(!uuid(req.params.id))throw fail(400,'Geçersiz belge.');

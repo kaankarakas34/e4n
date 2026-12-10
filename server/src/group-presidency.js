@@ -17,6 +17,59 @@ export async function clearGroupPresident(client,groupId,userId,preserveOther=fa
 }
 
 export function installGroupPresidency(app,{pool,authenticateToken}){
+  app.put('/api/admin/groups/:id/one-to-one-coordinator', authenticateToken, async (req, res) => {
+    res.set('Cache-Control','private, no-store');
+    const groupId = req.params.id;
+    const { userId, expectedUserId } = req.body ?? {};
+    if (!isUuid(groupId) || !isUuid(userId) || (expectedUserId !== null && !isUuid(expectedUserId))
+      || Object.keys(req.body).some(key => !['userId','expectedUserId'].includes(key)) || Object.keys(req.query).length) {
+      return res.status(400).json({ error: 'Geçersiz koordinatör ataması.' });
+    }
+    const targetId = userId.toLowerCase();
+    let client;
+    try {
+      client = await pool.connect();
+      await beginGroupMutation(client);
+      const admin = await client.query("SELECT 1 FROM users WHERE id=$1 AND role='ADMIN' AND account_status='ACTIVE' FOR UPDATE", [req.user.id]);
+      if (!admin.rowCount) throw groupError('FORBIDDEN', 'Aktif admin yetkisi gerekiyor.', 403);
+      const group = await client.query("SELECT 1 FROM groups WHERE id=$1 AND status='ACTIVE' FOR UPDATE", [groupId]);
+      if (!group.rowCount) throw groupError('GROUP_INACTIVE', 'Aktif grup kaydı bulunamadı.', 404);
+
+      const { rows: holders } = await client.query(`SELECT u.id FROM group_members gm
+        JOIN users u ON u.id=gm.user_id AND u.group_title='ONE_TO_ONE_COORD'
+        WHERE gm.group_id=$1 AND gm.status='ACTIVE' FOR UPDATE OF gm,u`, [groupId]);
+      if (holders.length > 1) throw groupError('COORDINATOR_AMBIGUOUS', 'Grupta birden fazla koordinatör kaydı var.');
+      const currentId = holders[0]?.id ?? null;
+      const { rows: [target] } = await client.query(`SELECT u.role,u.group_title,u.account_status,gm.role AS group_role
+        FROM group_members gm JOIN users u ON u.id=gm.user_id
+        WHERE gm.group_id=$1 AND gm.user_id=$2 AND gm.status='ACTIVE' FOR UPDATE OF gm,u`, [groupId, targetId]);
+      if (target?.account_status !== 'ACTIVE') {
+        throw groupError('COORDINATOR_MEMBER_REQUIRED', 'Grupta aktif kaydı olan bir üye seçin.', 400);
+      }
+      if (target.role !== 'MEMBER' || target.group_role !== 'MEMBER'
+        || (target.group_title && target.group_title !== 'ONE_TO_ONE_COORD')) {
+        throw groupError('COORDINATOR_ROLE_CONFLICT', 'Üyenin mevcut görev atamasını kontrol edin.');
+      }
+      const otherGroup = await client.query(`SELECT 1 FROM group_members WHERE user_id=ANY($1::uuid[])
+        AND group_id<>$2 AND status='ACTIVE' LIMIT 1`, [[targetId, currentId].filter(Boolean), groupId]);
+      if (otherGroup.rowCount) {
+        throw groupError('OTHER_GROUP_ROLE', 'Üyenin birden fazla aktif grup kaydı var. Görev atamasını kontrol edin.');
+      }
+      if (currentId !== targetId) {
+        if (currentId !== (expectedUserId?.toLowerCase() ?? null)) {
+          throw groupError('ROLE_CHANGED', 'Koordinatör ataması değişmiş. Listeyi yenileyin.');
+        }
+        await setMembershipOperationContext(client, req.user.id, 'ROLE_ASSIGNMENT');
+        if (currentId) await client.query("UPDATE users SET group_title=NULL WHERE id=$1 AND group_title='ONE_TO_ONE_COORD'", [currentId]);
+        await client.query("UPDATE users SET group_title='ONE_TO_ONE_COORD' WHERE id=$1", [targetId]);
+      }
+      await client.query('COMMIT');
+      res.json({ success:true, groupId, userId:targetId });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => {});
+      sendGroupMutationError(res, error);
+    } finally { client?.release(); }
+  });
   app.delete('/api/admin/groups/:id/leadership',authenticateToken,async(req,res)=>{
     res.set('Cache-Control','private, no-store');
     const titles=['MEMBERSHIP_PRESIDENT','VISITOR_PRESIDENT','ONE_TO_ONE_COORD','EDUCATION_COORD','EVENT_COORDINATOR'];

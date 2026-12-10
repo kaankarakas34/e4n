@@ -25,7 +25,7 @@ export function groupMoney(value:unknown):string {
 }
 export const groupRecordStatus=(value:unknown,kind:'visitor'|'referral')=>{
   const labels:Record<string,string>=kind==='visitor'
-    ? {INVITED:'Davet edildi',ATTENDED:'Ziyaret etti',JOINED:'Üye oldu',NO_SHOW:'Gelmedi',CONVERTED:'Üye oldu'}
+    ? {INVITED:'Davet edildi',ATTENDED:'Ziyaret etti',JOINED:'Üye oldu',NO_SHOW:'Gelmedi',CONVERTED:'Üye oldu',CANCELLED:'İptal edildi'}
     : {PENDING:'Beklemede',SUCCESSFUL:'Başarılı',UNSUCCESSFUL:'Başarısız',COMPLETED:'Tamamlandı'};
   return typeof value==='string' ? (Object.prototype.hasOwnProperty.call(labels,value)?labels[value]:`Diğer durum (${value})`) : 'Durum bilinmiyor';
 };

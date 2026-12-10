@@ -1,7 +1,6 @@
-import { NotificationList } from '../components/NotificationList';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api } from '../api/api';
+import { api, type MembershipOfferState, type MembershipOrientation } from '../api/api';
 import { useAuthStore } from '../stores/authStore';
 import { usePerformanceStore,performanceContext } from '../stores/performanceStore';
 import { Card, CardContent, CardHeader, CardTitle } from '../shared/Card';
@@ -13,6 +12,12 @@ import { QuickActions } from '../shared/QuickActions';
 import { ActivitySummary } from '../shared/ActivitySummary';
 import { TasksCard } from '../shared/TasksCard';
 import {GroupApplicationTasks} from '../components/GroupApplicationTasks';
+import { MembershipIntroTasks } from '../components/MembershipIntroTasks';
+import { MembershipVisitTasks } from '../components/MembershipVisitTasks';
+import { OrientationReviewTasks } from '../components/OrientationReview';
+import { MembershipDegree } from '../components/MembershipDegree';
+import { NewMemberStart, UpcomingMemberMeeting } from '../components/NewMemberStart';
+import { CandidateDashboard } from '../components/CandidateDashboard';
 import { GroupMembersWidget } from '../shared/GroupMembersWidget';
 import { FriendRequestsWidget } from '../shared/FriendRequestsWidget';
 import { VisitorInviteWidget } from '../shared/VisitorInviteWidget';
@@ -22,15 +27,8 @@ import {
   Calendar,
   Clock,
   AlertTriangle,
-  CheckCircle,
   CreditCard,
   ArrowRight,
-  Bell,
-  MapPin,
-  MessageCircle,
-  Linkedin,
-  Instagram,
-  User,
   BookOpen,
   Shield,
   Sparkles,
@@ -38,10 +36,102 @@ import {
   FileCheck,
   Fingerprint
 } from 'lucide-react';
-import { useNotificationStore } from '../stores/notificationStore';
 import { BusinessDnaConsentModal } from '../components/BusinessDnaConsentModal';
 
+const inactivePilotAccountStatuses = ['RESTRICTED', 'SUSPENDED', 'INACTIVE', 'UNSUBSCRIBED'];
+
 export function Dashboard() {
+  const { user, token } = useAuthStore();
+  const ownerId = user?.id;
+  const scope = ownerId && token ? ownerId + ':' + token : null;
+  const [status, setStatus] = useState<{ scope: string; state: MembershipOfferState | null } | null>(null);
+  const [revision, setRevision] = useState(0);
+  const refresh = () => {
+    setStatus(null);
+    setRevision(value => value + 1);
+  };
+
+  useEffect(() => {
+    if (!scope) return;
+    let current = true;
+    api.getMembershipOffer().then(state => {
+      if (current) setStatus({ scope, state });
+    }).catch(() => {
+      if (current) setStatus({ scope, state: null });
+    });
+    return () => { current = false; };
+  }, [scope, revision]);
+
+  if (!user || !scope) return <main className="p-6">Ana sayfayı açmak için giriş yapın.</main>;
+  if (status?.scope !== scope) return <main className="p-6" role="status">Üyelik durumu yükleniyor…</main>;
+  if (!status.state) return <main className="space-y-3 p-6">
+    <p role="alert">Üyelik durumu yüklenemedi.</p>
+    <Button variant="outline" onClick={refresh}>Tekrar dene</Button>
+  </main>;
+  if (status.state.mode === 'offer') {
+    if (status.state.offer?.activation_status !== 'NEW_MEMBER') {
+      return <CandidateDashboard key={ownerId} name={user.name} state={status.state} onRefresh={refresh} />;
+    }
+    return <PilotMemberHome key={scope} userId={user.id} name={user.name} accountStatus={user.account_status} />;
+  }
+  return <MemberDashboard key={ownerId} membershipPilot={false} />;
+}
+
+function PilotMemberHome({ userId, name, accountStatus }: { userId: string; name: string; accountStatus?: string | null }) {
+  const [orientation, setOrientation] = useState<MembershipOrientation | null>(null);
+  const [failure, setFailure] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [loadedRevision, setLoadedRevision] = useState(-1);
+  const refreshing = loadedRevision !== revision;
+  const refresh = () => setRevision(value => value + 1);
+
+  useEffect(() => {
+    let current = true;
+    api.getMembershipOrientation(userId).then(data => {
+      if (!current) return;
+      setOrientation(data.orientation);
+      setFailure(false);
+    }).catch(() => {
+      if (!current) return;
+      setFailure(true);
+    }).finally(() => {
+      if (current) setLoadedRevision(revision);
+    });
+    return () => { current = false; };
+  }, [revision, userId]);
+
+  if (orientation?.status === 'MEMBER') {
+    return <MemberDashboard membershipPilot orientation={orientation} />;
+  }
+  if (!orientation && !refreshing && !failure && inactivePilotAccountStatuses.includes(accountStatus ?? '')) {
+    return <MemberDashboard membershipPilot />;
+  }
+  return <div className="min-h-screen bg-gray-50">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+      {failure && <div role="alert" className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-red-900">
+        <p>Üyelik adımları güncellenemedi.</p>
+        {!orientation && <Button variant="outline" disabled={refreshing} onClick={refresh}>Tekrar dene</Button>}
+      </div>}
+      {orientation ? <>
+        <NewMemberStart name={name} orientation={orientation} onRefresh={refresh} refreshing={refreshing} />
+        <div id="my-groups" className="scroll-mt-24"><GroupMembersWidget /></div>
+        <QuickActions />
+      </> : refreshing && !failure ? <p role="status">Üyelik adımları yükleniyor…</p>
+        : !failure && <section className="rounded-lg border border-slate-200 bg-white p-5">
+          <h1 className="text-xl font-bold">Grup üyeliğiniz görüntülenemiyor</h1>
+          <Link className="mt-3 inline-block font-semibold text-red-800 underline" to="/membership">Üyelik durumunu aç</Link>
+          <Button className="ml-3" variant="outline" onClick={refresh}>Tekrar dene</Button>
+        </section>}
+      <GroupApplicationTasks />
+      <MembershipVisitTasks />
+      <MembershipIntroTasks key={userId} />
+      <OrientationReviewTasks key={'review:' + userId} />
+      {orientation && <TasksCard />}
+    </div>
+  </div>;
+}
+
+function MemberDashboard({ membershipPilot, orientation }: { membershipPilot: boolean; orientation?: MembershipOrientation }) {
   const { user, token } = useAuthStore();
   const navigate = useNavigate();
   const performanceState=usePerformanceStore();
@@ -51,30 +141,36 @@ export function Dashboard() {
   const isLoading=fresh?performanceState.isLoading:true;
   const error=fresh?performanceState.error:null;
 
+  const accountStatus = orientation ? 'ACTIVE' : user?.account_status;
   const isSubscribed = Boolean(
     user?.role === 'ADMIN' ||
-    (
+    (membershipPilot ? !inactivePilotAccountStatuses.includes(accountStatus ?? '') : (
       user?.subscription_plan &&
       user?.subscription_end_date &&
       new Date(user.subscription_end_date) > new Date() &&
       user?.account_status === 'ACTIVE'
-    )
+    ))
   );
 
-  const [businessProfile, setBusinessProfile] = useState<any>(user?.business_profile || null);
+  const [businessProfile, setBusinessProfile] = useState(user?.business_profile ?? null);
+  const [showLegacyBusinessProfile, setShowLegacyBusinessProfile] = useState(false);
   const [isConsentModalOpen, setIsConsentModalOpen] = useState(false);
   const [isSavingConsent, setIsSavingConsent] = useState(false);
 
   useEffect(() => {
+    let current = true;
+    setShowLegacyBusinessProfile(false);
     if (user && token) {
       api.getMyBusinessProfile()
-        .then((res: any) => {
-          if (res?.profile) {
+        .then(res => {
+          if (current && res?.profile) {
             setBusinessProfile(res.profile);
+            setShowLegacyBusinessProfile(!res.membershipPilot);
           }
         })
         .catch(() => {});
     }
+    return () => { current = false; };
   }, [user, token]);
 
   const handleStartBusinessDna = () => {
@@ -146,8 +242,16 @@ export function Dashboard() {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {orientation && <div className="mb-6 grid gap-4 lg:grid-cols-[2fr_1fr]">
+          <MembershipDegree degreeId={orientation.degree} groupName={orientation.groupName}
+            trainingContribution={orientation.trainingContribution} badges={orientation.badges}
+            hasOrientationReceipt={Boolean(orientation.program?.rulesAcceptedAt)} />
+          <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+            <UpcomingMemberMeeting date={orientation.nextGroupDate} time={orientation.nextGroupTime} />
+          </div>
+        </div>}
         {/* D07 Restricted Account Notice */}
-        {user.account_status === 'RESTRICTED' && (
+        {accountStatus === 'RESTRICTED' && (
           <div role="alert" className="mb-6 p-4 rounded-xl border border-red-300 bg-red-50 text-red-900 flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex items-center space-x-3">
               <div className="p-2 rounded-lg bg-red-100">
@@ -156,22 +260,23 @@ export function Dashboard() {
               <div>
                 <h3 className="font-bold text-base">Hesabınız Kısıtlandı (Ödeme Gecikmesi)</h3>
                 <p className="text-sm text-red-700 mt-0.5">
-                  Üyelik aidatınızın 5 günlük ödeme süresi aşıldığı için kapalı grup faaliyetleriniz ve indirim haklarınız geçici olarak durdurulmuştur. Borcunuzu ödediğinizde hesabınız otomatik olarak aktifleşecektir.
+                  {membershipPilot ? 'Üye araçlarına erişim hesabınız etkinleştiğinde açılır.'
+                    : 'Üyelik aidatınızın 5 günlük ödeme süresi aşıldığı için kapalı grup faaliyetleriniz ve indirim haklarınız geçici olarak durdurulmuştur. Borcunuzu ödediğinizde hesabınız otomatik olarak aktifleşecektir.'}
                 </p>
               </div>
             </div>
-            <Button
+            {!membershipPilot && <Button
               onClick={() => navigate('/membership')}
               className="bg-red-600 hover:bg-red-700 text-white font-semibold px-5 py-2.5 rounded-xl text-sm whitespace-nowrap shadow-sm border-none flex items-center"
             >
               Borcu Öde / Yenile
               <ArrowRight className="h-4 w-4 ml-1.5" />
-            </Button>
+            </Button>}
           </div>
         )}
 
         {/* Suspended Account Notice */}
-        {user.account_status === 'SUSPENDED' && (
+        {accountStatus === 'SUSPENDED' && (
           <div role="alert" className="mb-6 p-4 rounded-xl border border-red-300 bg-red-50 text-red-900 flex items-center space-x-3">
             <div className="p-2 rounded-lg bg-red-100">
               <AlertTriangle className="h-6 w-6 text-red-600" />
@@ -217,8 +322,8 @@ export function Dashboard() {
                       : `Üyeliğinizin Bitmesine ${daysLeft} Gün Kaldı`}
                   </h3>
                   <p className="text-sm opacity-90 mt-0.5">
-                    {isExpired 
-                      ? 'Hesabınızın kısıtlanmaması için lütfen ödemenizi gerçekleştiriniz.' 
+                    {isExpired
+                      ? membershipPilot ? 'Güncel kaydı üyelik ekranında görebilirsiniz.' : 'Hesabınızın kısıtlanmaması için lütfen ödemenizi gerçekleştiriniz.'
                       : `Mevcut üyelik planınız: ${user.subscription_plan ? user.subscription_plan.replace('4_MONTHS', '4 Ay (1 Dönem)').replace('8_MONTHS', '8 Ay (2 Dönem)').replace('12_MONTHS', '12 Ay (Yıllık)').replace('1_MONTH', '1 Ay (Eski)').replace('6_MONTHS', '6 Ay (Eski)') : 'Belirtilmemiş'}. Son gün: ${endDate.toLocaleDateString('tr-TR')}`}
                   </p>
                 </div>
@@ -233,7 +338,7 @@ export function Dashboard() {
                       : 'bg-green-600 hover:bg-green-700 text-white'
                 } font-semibold px-5 py-2.5 rounded-xl text-sm flex items-center shadow-sm border-none`}
               >
-                {isExpired || isWarning ? 'Şimdi Öde / Yenile' : 'Üyelik Bilgileri'}
+                {!membershipPilot && (isExpired || isWarning) ? 'Şimdi Öde / Yenile' : 'Üyelik Bilgileri'}
                 <ArrowRight className="h-4 w-4 ml-1.5" />
               </Button>
             </div>
@@ -248,7 +353,7 @@ export function Dashboard() {
         )}
 
         {/* Sözleşme Onayı ve Aktivasyon Bekleyen Üyeler İçin Banner */}
-        {user && !user.explicit_consent && (
+        {!membershipPilot && !user.explicit_consent && (
           <div className="mb-6 p-5 rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-50 to-orange-50 text-amber-950 shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div className="flex items-start sm:items-center gap-3.5">
               <div className="p-3 bg-amber-200 text-amber-900 rounded-xl flex-shrink-0">
@@ -276,7 +381,7 @@ export function Dashboard() {
         )}
 
         {/* Ziyaretçi Olun ve Gruptaki Üyelerle Tanışın Banner'ı */}
-        <div
+        {!membershipPilot && <div
           onClick={() => navigate('/chapter-management')}
           className="mb-8 p-6 rounded-3xl bg-gradient-to-r from-slate-950 via-slate-900 to-red-950 text-white shadow-xl shadow-slate-950/20 cursor-pointer transform hover:-translate-y-0.5 transition-all flex flex-col md:flex-row md:items-center justify-between gap-5 border border-red-500/20 relative overflow-hidden group"
         >
@@ -309,12 +414,12 @@ export function Dashboard() {
               <ArrowRight className="h-4 w-4 ml-2" />
             </button>
           </div>
-        </div>
+        </div>}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Left Column - Traffic Light & Quick Actions */}
           <div className="lg:col-span-2 space-y-6">
-            {!isSubscribed ? (
+            {!isSubscribed ? !membershipPilot && (
               <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-slate-700/80 relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-80 h-80 bg-red-600/10 rounded-full blur-3xl pointer-events-none -mr-16 -mt-16"></div>
 
@@ -324,7 +429,7 @@ export function Dashboard() {
                       <BookOpen className="w-3.5 h-3.5" /> E4N Üyelik ve Çalışma Rehberi
                     </span>
                     <span className="text-xs text-slate-400 font-medium bg-slate-800 px-3 py-1 rounded-full border border-slate-700">
-                      Sürüm 1.1 Taslak • 9 Sekmeli Kılavuz
+                      Taslak sürüm 1.1
                     </span>
                   </div>
 
@@ -332,7 +437,7 @@ export function Dashboard() {
                     Topluluk Kurallarını ve Çalışma Rehberini İnceleyin
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-300 mb-6 max-w-3xl leading-relaxed">
-                    E4N profesyonel iş ağında güven, düzenli katılım ve şeffaf kurallar esastır. Henüz aktif bir aboneliğiniz bulunmadığı için performans karnesi yerine toplantı adabı, devamsızlık ve vekil kuralları ile 9 sekmeli resmi rehber öncelikli olarak sunulmaktadır.
+                    Çalışma rehberinden toplantı adabı, devamsızlık ve vekil kurallarına ulaşabilirsiniz.
                   </p>
 
                   {/* 4 Core Pillars Grid */}
@@ -385,7 +490,7 @@ export function Dashboard() {
                       className="w-full sm:w-auto h-11 bg-red-600 hover:bg-red-500 text-white font-bold px-5 rounded-xl shadow-lg shadow-red-900/40 flex items-center justify-center gap-2 whitespace-nowrap text-sm"
                     >
                       <BookOpen className="w-4 h-4 shrink-0" />
-                      <span>Çalışma Rehberini İncele (9 Sekmeli Kılavuz)</span>
+                      <span>Çalışma rehberini incele</span>
                       <ArrowRight className="w-4 h-4 shrink-0" />
                     </Button>
 
@@ -413,7 +518,7 @@ export function Dashboard() {
                 <ChampionsWidget />
 
                 {/* Business DNA (İş Profili) Banner Card - Directly above ScoreCard */}
-                {(() => {
+                {showLegacyBusinessProfile && (() => {
                   const status = businessProfile?.status || 'not_started';
                   const isCompleted = status === 'completed';
                   const isDraft = status === 'draft';
@@ -493,6 +598,9 @@ export function Dashboard() {
 
             {/* Tasks between performance and quick actions */}
             <GroupApplicationTasks />
+            {membershipPilot && <MembershipVisitTasks />}
+            <MembershipIntroTasks key={user.id} />
+            <OrientationReviewTasks key={'review:' + user.id} />
             <TasksCard />
 
             {/* Quick Actions moved to right column */}
@@ -634,11 +742,11 @@ export function Dashboard() {
                     <input 
                       type="text" 
                       readOnly 
-                      value={`${window.location.origin}/ziyaretci-basvurusu?refId=${user.id}`}
+                      value={`${window.location.origin}/auth/register?ref=${encodeURIComponent(user.id)}`}
                       className="flex-1 rounded-md border-gray-300 bg-gray-50 shadow-sm sm:text-sm p-2 border"
                     />
                     <Button onClick={() => {
-                      navigator.clipboard.writeText(`${window.location.origin}/ziyaretci-basvurusu?refId=${user.id}`);
+                      navigator.clipboard.writeText(`${window.location.origin}/auth/register?ref=${encodeURIComponent(user.id)}`);
                       alert('Davet linki kopyalandı!');
                     }}>
                       Kopyala

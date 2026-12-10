@@ -1,3 +1,4 @@
+import { membershipPilotEnabled, membershipPaymentsPaused } from './membership-pilot.js';
 import {retiredGuildRequest} from './retired-guilds.js';
 import {installGroupApplications} from './group-applications.js';
 import {installGroupPresidency,clearGroupPresident,handoffGroupApplications} from './group-presidency.js';
@@ -14,7 +15,8 @@ import {installEventAttendance} from './event-attendance.js';
 import {installMembershipHistory} from './membership-history.js';
 import {installMembershipRecords} from './membership-records.js';
 import {recordShuffleExecution,installShuffleHistory,readShuffleHistorySnapshot,readShuffleReceipt,validShuffleSubmission,shuffleFingerprint} from './shuffle-history.js';
-import { evaluateEventTicketEntitlement, isUserActiveMember } from './event-pricing.js';
+import { evaluateEventTicketEntitlement, eventMembershipPilot, hasEventGroupAccess, matchesEventCheckoutTotal,
+  readEventGroupMembership, readEventPricingAccount } from './event-pricing.js';
 // CRITICAL DEBUGGING: Catch process crashes
 process.on('uncaughtException', (err) => {
   console.error('CRITICAL PROCESS CRASH:', err);
@@ -51,7 +53,7 @@ import { installShuffleWorkspace, readShuffleWorkspace } from './shuffle-workspa
 import { installAdminMemberDirectory } from './admin-member-directory.js';
 import { installAdminVisitorQueue } from './admin-visitor-queue.js';
 import { installAdminGroupDetail } from './admin-group-detail.js';
-import { installWebGroups } from './web-groups.js';
+import { groupResponsibilitySql, installWebGroups, hasPilotGroupAccess } from './web-groups.js';
 import { ensureDiamondScheduleSynced } from './diamond-schedule-sync.js';
 import { installWebActivities } from './web-activities.js';
 import { installGroupSettings } from './group-settings.js';
@@ -61,6 +63,21 @@ import { installConnections } from './connections.js';
 import { installAdminReports } from './admin-reports.js';
 import { installBusinessProfile } from './business-profile.js';
 import { installPaymentProcessing, validRequestKey, paymentFingerprint, paymentReceipt } from './payment-processing.js';
+import { claimOfferPayment, installMembershipOffers } from './membership-offers.js';
+import { installMembershipIntroTasks } from './membership-intro-tasks.js';
+import { installMembershipOrientation } from './membership-orientation.js';
+import { installMembershipDegreeReview } from './membership-degree-review.js';
+import { installHeadlessLmsCourse } from './headless-lms-course.js';
+import { installHeadlessLmsAssignments } from './headless-lms-assignments.js';
+import { installHeadlessLmsLessons } from './headless-lms-lessons.js';
+import { installHeadlessLmsAuthoring } from './headless-lms-authoring.js';
+import { installHeadlessLmsCourseRevisions } from './headless-lms-course-revisions.js';
+import { installHeadlessLmsLegacyMigration } from './headless-lms-legacy-migration.js';
+import { installHeadlessLmsExams } from './headless-lms-exams.js';
+import { gradeLmsExam } from './lms-exam-grading.js';
+import { grantLegacyExamCredit } from './lms-exam-credit.js';
+import { installHeadlessCeuReview } from './headless-ceu-review.js';
+import { installMembershipLearningHistory } from './membership-learning-history.js';
 import { calculateMemberScore, getScoreLedger, reconcileUserScore, finalizePeriod, applyScoreAdjustment, getMonthlyScores, getMemberScorecard, evaluateLowScoreRemovals, applyLowScoreRemovals } from './utils/scoring.js';
 import { getJwtSecret, validateSecurityConfig, verifyJwt, signJwt } from './config/security.js';
 import { createRateLimiter } from './middleware/rate-limiter.js';
@@ -165,7 +182,7 @@ app.get('/api/health-check', async (req, res) => {
 
 // Helper to get active transporter dynamically
 // Helper to get active transporter dynamically
-const sendEmail = async (to, subject, html, attachments = []) => {
+const sendEmail = async (to, subject, html, attachments = [], { messageId } = {}) => {
   let transporter;
   let sender;
 
@@ -210,13 +227,17 @@ const sendEmail = async (to, subject, html, attachments = []) => {
       to,
       subject,
       html,
-      attachments
+      attachments,
+      ...(messageId ? { messageId } : {}),
     });
     console.log(`📧 Email sent to ${to}`);
     return { success: true };
   } catch (e) {
     console.error('Email Send Error:', e);
-    return { success: false, error: e.message || e };
+    return {
+      success: false, error: e.message || e,
+      retryable: ['CONN', 'AUTH', 'MAIL FROM', 'RCPT TO'].includes(e.command),
+    };
   }
 };
 
@@ -860,6 +881,20 @@ app.get('/api/users/:id', authenticateToken, async (req, res) => {
 
 /* --- TRAFFIC LIGHT DATA ENDPOINTS --- */
 
+async function requireMemberActivity(req, res, next) {
+  if (!membershipPilotEnabled()) return next();
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    if (await hasPilotGroupAccess(pool, req.user.id)) return next();
+    return res.status(403).json({
+      code: 'MEMBER_ACTIVITY_REQUIRED',
+      error: 'Üye araçları grup üyeliğiniz başladıktan sonra açılır.',
+    });
+  } catch {
+    return res.status(503).json({ error: 'Üyelik yetkisi doğrulanamadı.' });
+  }
+}
+
 // 1. One-to-Ones
 const meetingUuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 app.get('/api/one-to-ones', authenticateToken, async (req, res) => {
@@ -877,7 +912,7 @@ app.get('/api/one-to-ones', authenticateToken, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/one-to-ones/request', authenticateToken, async (req, res) => {
+app.post('/api/one-to-ones/request', authenticateToken, requireMemberActivity, async (req, res) => {
   const { requestId, receiverId, topic, proposedTime } = req.body;
   if (!meetingUuid(requestId) || !meetingUuid(receiverId) || receiverId === req.user.id
       || typeof topic !== 'string' || !topic.trim() || typeof proposedTime !== 'string' || !Number.isFinite(Date.parse(proposedTime))) {
@@ -894,7 +929,7 @@ app.post('/api/one-to-ones/request', authenticateToken, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/one-to-ones', authenticateToken, async (req, res) => {
+app.post('/api/one-to-ones', authenticateToken, requireMemberActivity, async (req, res) => {
   const { partnerId, meetingDate, notes = '', requestId } = req.body;
   const day=typeof meetingDate==='string'?meetingDate.split('T')[0]:'';
   const calendarDay=/^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(`${day}T00:00:00Z`))
@@ -926,7 +961,7 @@ app.post('/api/one-to-ones', authenticateToken, async (req, res) => {
   finally {client.release();}
 });
 
-app.put('/api/one-to-ones/:id/status', authenticateToken, async (req, res) => {
+app.put('/api/one-to-ones/:id/status', authenticateToken, requireMemberActivity, async (req, res) => {
   const { id } = req.params;
   const { status } = req.body;
   if (!meetingUuid(id) || !['ACCEPTED','REJECTED'].includes(status)) return res.status(400).json({ error: 'Invalid meeting status' });
@@ -966,6 +1001,7 @@ app.post('/api/visitors/:id/convert',authenticateToken,async(req,res)=>{
   if(!isUuid(req.params.id)||Object.keys(req.query).length||Object.keys(req.body||{}).some(k=>!['company','tax_number','tax_office','billing_address'].includes(k)))throw groupError('INVALID_INPUT','Geçersiz şirket bilgileri.',400);
   client=await pool.connect();await beginGroupMutation(client);await requireCurrentAdmin(client,req.user.id);
   const v=(await client.query('SELECT * FROM visitors WHERE id=$1 FOR UPDATE',[req.params.id])).rows[0];if(!v)throw groupError('NOT_FOUND','Ziyaretçi bulunamadı.',404);
+  if(v.membership_visit_right_id)throw groupError('MEMBERSHIP_JOURNEY_REQUIRED','Bu ziyaretin üyelik işlemleri Üyelik Süreci ekranından yürütülür.');
   const identity=companyIdentity(req.body.company??v.company,req.body.tax_number,req.body.tax_office,req.body.billing_address);
   const existing=(await client.query('SELECT id,tax_number FROM users WHERE lower(email)=lower($1) FOR UPDATE',[v.email])).rows[0];
   if(existing){if(existing.tax_number!==identity.tax_number)throw groupError('IDENTITY_CONFLICT','Kayıtlı hesabın şirket bilgileriyle eşleşmiyor.',409);}
@@ -1053,7 +1089,7 @@ app.get('/api/calendar', authenticateToken, async (req, res) => {
     const oneToOnes = await pool.query(
       `SELECT o.id, meeting_date as start_at, 'one_to_one' as type,
       CONCAT('Birebir: ', CASE WHEN o.requester_id = $1 THEN u.name ELSE u2.name END) as title,
-      'Confirmed' as location
+      'Confirmed' as location, o.status
        FROM one_to_ones o
        LEFT JOIN users u ON o.partner_id = u.id
        LEFT JOIN users u2 ON o.requester_id = u2.id
@@ -1143,7 +1179,7 @@ app.post('/api/events/:id/register', authenticateToken, async (req, res) => {
     try {
       await client.query('BEGIN');
 
-      const account = (await client.query('SELECT id, role, account_status, profession FROM users WHERE id=$1 FOR SHARE', [req.user.id])).rows[0];
+      const account = await readEventPricingAccount(client, req.user.id, true);
       if (!account) { await client.query('ROLLBACK'); return res.sendStatus(401); }
       // Serializes same-owner registration and existing FE checks with verified payment action.
       // 1. Get Event Details
@@ -1158,11 +1194,7 @@ app.post('/api/events/:id/register', authenticateToken, async (req, res) => {
       }
 
       // Check group membership for closed group access control (R02 / R12)
-      let groupMembership = null;
-      if (event.group_id) {
-        const gmRes = await client.query('SELECT status, role FROM group_members WHERE group_id=$1 AND user_id=$2', [event.group_id, req.user.id]);
-        groupMembership = gmRes.rows[0] || null;
-      }
+      const groupMembership = await readEventGroupMembership(client, event.group_id, account.id);
 
       // Evaluate ticket entitlement and member pricing
       const entitlement = evaluateEventTicketEntitlement({ user: account, event, groupMembership });
@@ -1318,7 +1350,7 @@ app.get('/api/referrals', authenticateToken, async (req, res) => {
   } catch (e) { res.status(500).json({ error:e.message }); }
 });
 
-app.post('/api/referrals', authenticateToken, async (req, res) => {
+app.post('/api/referrals', authenticateToken, requireMemberActivity, async (req, res) => {
   const {receiverId:webId,receiver_id:mobileId,type,temperature,description,amount,requestId}=req.body || {};
   const receiverId=typeof (webId ?? mobileId)==='string'?(webId ?? mobileId).toLowerCase():webId ?? mobileId;
   if (webId!==undefined && mobileId!==undefined && webId!==mobileId || !referralUuid(receiverId) || receiverId===req.user.id
@@ -1350,7 +1382,7 @@ app.post('/api/referrals', authenticateToken, async (req, res) => {
   } catch(e) {res.status(500).json({error:e.message});}
 });
 
-app.put('/api/referrals/:id', authenticateToken, async (req,res)=>{
+app.put('/api/referrals/:id', authenticateToken, requireMemberActivity, async (req,res)=>{
   const {status,amount}=req.body || {}, {id}=req.params;
   if(!referralUuid(id) || !['SUCCESSFUL','UNSUCCESSFUL'].includes(status) || amount!==undefined && !referralAmount(amount))
     return res.status(400).json({error:'Referans sonucunu kontrol edin.'});
@@ -1408,6 +1440,9 @@ app.get('/api/user/visitors', authenticateToken, async (req, res) => {
 
 // Free Visitor Quota & Status for authenticated user (Max 2 free visits for unsubscribed members)
 app.get('/api/user/free-visits', authenticateToken, async (req, res) => {
+  if (membershipPilotEnabled()) {
+    return res.json({ byAssignment: true, isSubscribed: false, visitsUsed: 0, remainingVisits: 0, maxVisits: 0, canRequestVisitor: false, requests: [] });
+  }
   try {
     const userId = req.user.id;
     const userRes = await pool.query(
@@ -1456,6 +1491,9 @@ app.get('/api/user/free-visits', authenticateToken, async (req, res) => {
 
 // Request to become a visitor for a group (Free, max 2 for unsubscribed members)
 app.post('/api/user/request-visitor', authenticateToken, async (req, res) => {
+  if (membershipPilotEnabled()) {
+    return res.status(403).json({ code: 'VISIT_RIGHT_REQUIRED', error: 'Atanan ziyaret hakkıyla tarih seçmek için Üyelik ekranını açın.' });
+  }
   const { groupId, notes } = req.body;
   if (!groupId) return res.status(400).json({ error: 'Grup seçimi zorunludur.' });
 
@@ -1587,7 +1625,7 @@ app.post('/api/user/request-visitor', authenticateToken, async (req, res) => {
       BEGIN 
         BEGIN
           ALTER TABLE visitors ADD CONSTRAINT visitors_status_check 
-          CHECK (status IN ('INVITED', 'PENDING', 'ATTENDED', 'JOINED', 'CONVERTED', 'NO_SHOW', 'REJECTED'));
+          CHECK (status IN ('INVITED', 'PENDING', 'ATTENDED', 'JOINED', 'CONVERTED', 'NO_SHOW', 'REJECTED', 'CANCELLED'));
         EXCEPTION
           WHEN OTHERS THEN NULL;
         END;
@@ -1706,7 +1744,7 @@ app.delete('/api/admin/events/:eventId/attendance/:userId', authenticateToken, a
 
 // Connection routes are installed below by installConnections.
 
-app.get('/api/users', authenticateToken, async (req, res) => {
+app.get('/api/users', authenticateToken, requireMemberActivity, async (req, res) => {
   const { name, profession, city } = req.query;
   try {
     const adminFields = req.user.role === 'ADMIN' ? ', account_status' : '';
@@ -1749,7 +1787,7 @@ app.get('/api/users/by-email', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.get('/api/user/friends', authenticateToken, async (req, res) => {
+app.get('/api/user/friends', authenticateToken, requireMemberActivity, async (req, res) => {
   try {
     // Logic: Users who are in the same groups as the current user
     const { rows } = await pool.query(`
@@ -1845,11 +1883,13 @@ app.get('/api/groups/:id', authenticateToken, async (req, res) => {
 app.get('/api/groups/:id/members', authenticateToken, async (req, res) => {
   try {
     if(!isUuid(req.params.id))return res.status(400).json({error:'Geçersiz grup.'});
-    const access=await pool.query("SELECT u.id FROM users u WHERE u.id=$1 AND (u.role='ADMIN' OR EXISTS(SELECT 1 FROM group_members gm WHERE gm.group_id=$2 AND gm.user_id=u.id AND gm.status='ACTIVE'))",[req.user.id,req.params.id]);
-    if(!access.rowCount)return res.status(403).json({error:'Grup üyelerini görüntüleme yetkiniz yok. Grup inceleme alanını kullanın.'});
+    const allowed = membershipPilotEnabled()
+      ? await hasPilotGroupAccess(pool, req.user.id, req.params.id)
+      : (await pool.query("SELECT u.id FROM users u WHERE u.id=$1 AND (u.role='ADMIN' OR EXISTS(SELECT 1 FROM group_members gm WHERE gm.group_id=$2 AND gm.user_id=u.id AND gm.status='ACTIVE'))",[req.user.id,req.params.id])).rowCount > 0;
+    if(!allowed)return res.status(403).json({error:'Grup üyelerini görüntüleme yetkiniz yok. Grup inceleme alanını kullanın.'});
     // Return all users that are members of this group
     const { rows } = await pool.query(
-      `SELECT u.id, u.name as full_name, u.profession, u.email, CASE WHEN gm.role='PRESIDENT' THEN 'PRESIDENT' ELSE u.role END AS role, to_jsonb(u)->>'group_title' AS group_title, u.performance_score, u.performance_color, gm.status, gm.joined_at as created_at,
+      `SELECT u.id, u.name as full_name, u.profession, u.email, CASE WHEN gm.role='PRESIDENT' THEN 'PRESIDENT' ELSE u.role END AS role, to_jsonb(u)->>'group_title' AS group_title, ${groupResponsibilitySql} AS responsibility, u.performance_score, u.performance_color, gm.status, gm.joined_at as created_at,
        (SELECT count(*)::int 
         FROM attendance a 
         JOIN events e ON a.event_id = e.id 
@@ -1865,6 +1905,13 @@ app.get('/api/groups/:id/members', authenticateToken, async (req, res) => {
 
 app.get('/api/groups/:id/referrals', authenticateToken, async (req, res) => {
   try {
+    if (membershipPilotEnabled()) {
+      res.set('Cache-Control', 'private, no-store');
+      if (!isUuid(req.params.id)) return res.status(400).json({ error: 'Geçersiz grup.' });
+      if (!await hasPilotGroupAccess(pool, req.user.id, req.params.id)) {
+        return res.status(403).json({ error: 'Grup yönlendirmelerini görüntüleme yetkiniz yok.' });
+      }
+    }
     const { rows } = await pool.query(
       `SELECT r.*, g.name as from_member_name, r2.name as to_member_name
        FROM referrals r
@@ -1889,7 +1936,9 @@ app.get('/api/groups/:id/events', authenticateToken, async (req, res) => {
       EXISTS(SELECT 1 FROM group_members gm WHERE gm.user_id=u.id AND gm.group_id=$2 AND gm.status='ACTIVE') AS active_member
       FROM users u WHERE u.id=$1`, [actor.id, req.params.id]);
     if (!permission.rowCount) return res.sendStatus(403);
-    const privileged = permission.rows[0].role === 'ADMIN' || permission.rows[0].active_member;
+    const privileged = membershipPilotEnabled()
+      ? isUuid(req.params.id) && await hasPilotGroupAccess(pool, actor.id, req.params.id)
+      : permission.rows[0].role === 'ADMIN' || permission.rows[0].active_member;
     res.set('Cache-Control', 'private, no-store');
     const { rows } = await pool.query(`
         SELECT e.*,
@@ -1965,11 +2014,7 @@ app.get('/api/events', async (req, res) => {
     const { rows } = await pool.query(query, params);
     
     // Auth check for online_link visibility and member entitlement enrichment
-    let userRecord = null;
-    if (reqUser) {
-      const userRes = await pool.query('SELECT id, role, account_status FROM users WHERE id=$1', [reqUser.id]);
-      userRecord = userRes.rows[0] || null;
-    }
+    const userRecord = reqUser ? await readEventPricingAccount(pool, reqUser.id) : null;
 
     const sanitizedRows = rows.map(r => {
       const copy = { ...r };
@@ -2030,18 +2075,20 @@ app.get('/api/events/:id', async (req, res) => {
 
     if (rows.length === 0) return res.status(404).json({ error: 'Event not found' });
     const event = rows[0];
+    const user = reqUser ? await readEventPricingAccount(pool, reqUser.id) : null;
+    const groupMembership = await readEventGroupMembership(pool, event.group_id, user?.id);
 
     // Auth check for online_link visibility
     if (!isAdmin) {
       if (!['PUBLISHED', 'COMPLETED', 'CANCELLED'].includes(event.status)) return res.sendStatus(404);
       if (event.is_public !== true) {
-        if (!reqUser) return res.sendStatus(404);
+        if (!user) return res.sendStatus(404);
         const access = await pool.query(`
-          SELECT EXISTS(SELECT 1 FROM users u WHERE u.id=$1) AND
-            ($1::uuid=$2::uuid OR EXISTS(SELECT 1 FROM attendance a WHERE a.event_id=$3 AND a.user_id=$1)
-              OR EXISTS(SELECT 1 FROM group_members gm WHERE gm.group_id=$4 AND gm.user_id=$1 AND gm.status='ACTIVE')) AS allowed
-        `, [reqUser.id, event.created_by, id, event.group_id]);
-        if (!access.rows[0]?.allowed) return res.sendStatus(404);
+          SELECT $1::uuid=$2::uuid OR EXISTS(
+            SELECT 1 FROM attendance a WHERE a.event_id=$3 AND a.user_id=$1
+          ) AS allowed
+        `, [user.id, event.created_by, id]);
+        if (!access.rows[0]?.allowed && !hasEventGroupAccess(user, groupMembership)) return res.sendStatus(404);
       }
     }
 
@@ -2051,14 +2098,7 @@ app.get('/api/events/:id', async (req, res) => {
 
     // Attach entitlement and member pricing if authenticated (R02 / R12)
     if (reqUser) {
-      const userRes = await pool.query('SELECT id, role, account_status FROM users WHERE id=$1', [reqUser.id]);
-      const user = userRes.rows[0];
       if (user) {
-        let groupMembership = null;
-        if (event.group_id) {
-          const gmRes = await pool.query('SELECT status, role FROM group_members WHERE group_id=$1 AND user_id=$2', [event.group_id, reqUser.id]);
-          groupMembership = gmRes.rows[0] || null;
-        }
         const entitlement = evaluateEventTicketEntitlement({ user, event, groupMembership });
         event.has_member_ticket_privilege = entitlement.hasMemberPrivilege;
         event.member_price = entitlement.memberPrice;
@@ -2324,6 +2364,13 @@ app.post('/api/payment/pay', async (req, res) => {
     || !validRequestKey(requestKey) || !Number.isFinite(amount) || amount <= 0 || amount > 99999999.99 || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.000001) {
     return res.status(400).json({error:'Geçersiz ödeme işlemi.'});
   }
+  if (action.type === 'membership' && membershipPaymentsPaused()) {
+    return res.status(503).json({ code: 'MEMBERSHIP_PAYMENTS_PAUSED', error: 'Yeni üyelik ödemelerine geçici olarak ara verildi.' });
+  }
+  const offerId = action.type === 'membership' ? action.data.offer_id : undefined;
+  const offerCheckout = action.type === 'membership' && membershipPilotEnabled();
+  if (offerCheckout && !isUuid(offerId)) return res.status(403).json({code:'MEMBERSHIP_APPROVAL_REQUIRED',error:'Ödeme için onaylı üyelik teklifi gerekli.'});
+  if (!offerCheckout && offerId !== undefined) return res.status(403).json({error:'Teklif üzerinden ödeme açık değil.'});
   if (req.headers.authorization) {
     try { req.user = jwt.verify(req.headers.authorization.split(' ')[1], SECRET_KEY); }
     catch { return res.sendStatus(403); }
@@ -2340,6 +2387,16 @@ app.post('/api/payment/pay', async (req, res) => {
         const event = eventRes.rows[0];
         const quantity = Math.max(1, Math.min(20, Number(action.data.quantity) || 1));
         action.data.quantity = quantity;
+        if (eventMembershipPilot()) {
+          const account = await readEventPricingAccount(pool, req.user.id);
+          const groupMembership = await readEventGroupMembership(pool, event.group_id, account?.id);
+          if (!account) return res.sendStatus(403);
+          const entitlement = evaluateEventTicketEntitlement({ user: account, event, groupMembership });
+          if (!entitlement.canAccess) return res.status(403).json({error:entitlement.accessError,code:entitlement.accessCode});
+          if (!matchesEventCheckoutTotal(event.price, entitlement.effectivePrice, quantity, amount)) {
+            return res.status(400).json({code:'EVENT_PRICE_CHANGED',error:'Ödeme tutarı güncel bilet fiyatıyla eşleşmiyor. Etkinlik sayfasını yenileyin.'});
+          }
+        }
 
         // Kontenjan kontrolü
         if (event.max_attendees) {
@@ -2353,7 +2410,7 @@ app.post('/api/payment/pay', async (req, res) => {
     action.data = {...action.data,user_id:req.user.id,amount};
     if (action.type === 'membership') {
       const expected = typeof action.data.plan === 'string' && Object.hasOwn(membershipPrices,action.data.plan) ? membershipPrices[action.data.plan] : null;
-      if (!expected || amount !== expected || req.body.promoCode || action.data.promoCode) return res.status(400).json({error:'Paket veya ödeme tutarı güncel fiyatla eşleşmiyor. Paket seçimini yenileyin.'});
+      if ((!offerCheckout && (!expected || amount !== expected)) || req.body.promoCode || action.data.promoCode) return res.status(400).json({error:'Paket veya ödeme tutarı güncel fiyatla eşleşmiyor. Paket seçimini yenileyin.'});
       let account;
       try { account = (await pool.query('SELECT account_status FROM users WHERE id=$1',[req.user.id])).rows[0]; }
       catch { return res.status(503).json({error:'Ödeme hesabı doğrulanamadı.'}); }
@@ -2373,6 +2430,9 @@ app.post('/api/payment/pay', async (req, res) => {
       }
       const quantity = Math.max(1, Math.min(20, Number(action.data.quantity) || 1));
       action.data.quantity = quantity;
+      if (eventMembershipPilot() && !matchesEventCheckoutTotal(event.price, event.price, quantity, amount)) {
+        return res.status(400).json({code:'EVENT_PRICE_CHANGED',error:'Ödeme tutarı güncel bilet fiyatıyla eşleşmiyor. Etkinlik sayfasını yenileyin.'});
+      }
 
       if (event.max_attendees) {
         const currentCount = (await pool.query('SELECT count(*)::int AS count FROM attendance WHERE event_id=$1',[event.id])).rows[0]?.count || 0;
@@ -2415,16 +2475,27 @@ app.post('/api/payment/pay', async (req, res) => {
     const userId = req.user?.id || null;
     const planId = action.type === 'membership' ? action.data.plan : null;
     const fingerprint = paymentFingerprint(userId,amount,action);
-    const reserved = await pool.query(`INSERT INTO payment_transactions
+    if (offerCheckout) {
+      let claim;
+      try {
+        claim = await claimOfferPayment(pool, { offerId, userId, plan: planId, amount, requestKey, fingerprint });
+      } catch (error) {
+        return sendGroupMutationError(res, error);
+      }
+      invoice_id = claim.transaction.merchant_oid;
+      if (!claim.shouldDispatch) return res.json(paymentReceipt(invoice_id,SECRET_KEY));
+    } else {
+      const reserved = await pool.query(`INSERT INTO payment_transactions
       (merchant_oid,user_id,plan_id,amount,status,action_type,action_data,request_key,request_fingerprint,initiation_state)
       VALUES($1,$2,$3,$4,'PENDING',$5,$6,$7,$8,'RESERVED') ON CONFLICT(request_key) DO NOTHING RETURNING *`,
       ['INV-'+crypto.randomUUID(),userId,planId,amount,action.type,JSON.stringify(action.data),requestKey,fingerprint]);
-    const existing = reserved.rows[0] || (await pool.query('SELECT * FROM payment_transactions WHERE request_key=$1',[requestKey])).rows[0];
-    if (!existing || existing.request_fingerprint !== fingerprint || existing.user_id !== userId) return res.status(409).json({error:'Bu ödeme anahtarı başka bir işlemde kullanılmış.'});
-    invoice_id = existing.merchant_oid;
-    if (!reserved.rowCount) {
-      const claimed = await pool.query("UPDATE payment_transactions SET initiation_state='RESERVED' WHERE request_key=$1 AND initiation_state='NOT_SENT' AND status='PENDING' RETURNING merchant_oid",[requestKey]);
-      if (!claimed.rowCount) return res.json(paymentReceipt(invoice_id,SECRET_KEY));
+      const existing = reserved.rows[0] || (await pool.query('SELECT * FROM payment_transactions WHERE request_key=$1',[requestKey])).rows[0];
+      if (!existing || existing.request_fingerprint !== fingerprint || existing.user_id !== userId) return res.status(409).json({error:'Bu ödeme anahtarı başka bir işlemde kullanılmış.'});
+      invoice_id = existing.merchant_oid;
+      if (!reserved.rowCount) {
+        const claimed = await pool.query("UPDATE payment_transactions SET initiation_state='RESERVED' WHERE request_key=$1 AND initiation_state='NOT_SENT' AND status='PENDING' RETURNING merchant_oid",[requestKey]);
+        if (!claimed.rowCount) return res.json(paymentReceipt(invoice_id,SECRET_KEY));
+      }
     }
     // 1. Generate token
     const tokenResponse = await fetch(`${sipayApiUrl}/api/token`, {
@@ -2558,6 +2629,19 @@ app.post('/api/payment/pay', async (req, res) => {
   }
 });
 
+installMembershipOffers(app, { pool, authenticateToken, membershipPrices, sendEmail });
+installMembershipIntroTasks(app, { pool, authenticateToken });
+installMembershipOrientation(app, { pool, authenticateToken });
+installMembershipDegreeReview(app, { pool, authenticateToken });
+installHeadlessLmsCourse(app, { pool, authenticateToken });
+installHeadlessLmsAssignments(app, { pool, authenticateToken });
+installHeadlessLmsLessons(app, { pool, authenticateToken });
+installHeadlessLmsAuthoring(app, { pool, authenticateToken });
+installHeadlessLmsCourseRevisions(app, { pool, authenticateToken });
+installHeadlessLmsLegacyMigration(app, { pool, authenticateToken });
+installHeadlessLmsExams(app, { pool, authenticateToken });
+installHeadlessCeuReview(app, { pool, authenticateToken });
+installMembershipLearningHistory(app, { pool, authenticateToken });
 installPaymentProcessing(app, {
   pool, secret: SECRET_KEY, generateHash: generateSipayHash,
   onEventPaid: async tx => {
@@ -2699,6 +2783,10 @@ app.get('/api/visitor-invite/verify', async (req, res) => {
 app.post('/api/visitors/apply', async (req, res) => {
   const { name, email, phone, company, profession, source, kvkk_accepted, inviter_id, title, web_linkedin, activity_area, duration, target_customer, why_join, value_add, previous_groups, form_data, token, event_id } = req.body;
   if (source === 'free_member_visitor') return res.status(400).json({ error: 'Grup ziyaret talebinizi üye panelinden gönderiniz.' });
+  if (source === 'on_degerlendirme') return res.status(410).json({
+    code: 'LEGACY_MEMBERSHIP_ENTRY_RETIRED',
+    error: 'Tanışma isteği göndermek için üyelik hesabınızdan devam edin.',
+  });
   try {
     let finalInviterId = inviter_id;
     let finalSource = source || 'web';
@@ -2782,6 +2870,9 @@ app.get(['/api/admin/public-visitors', '/api/public-visitors'], authenticateToke
 app.put('/api/admin/public-visitors/:id/status', authenticateToken, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Access denied' });
   const { status, group_id, form_data } = req.body;
+  if (status === 'CONVERTED' && group_id && membershipPilotEnabled()) {
+    return res.status(409).json({ code: 'MEMBERSHIP_JOURNEY_REQUIRED', error: 'Ziyaret hakkını Üyelik Süreci ekranından açın.' });
+  }
   const { id } = req.params;
 
   const client = await pool.connect();
@@ -3334,21 +3425,7 @@ app.post('/api/lms/exams/:id/attempts', authenticateToken, async (req, res) => {
       return res.status(409).json({ error: 'Bu sınavda soru bulunmuyor' });
     }
 
-    let earnedScore = 0;
-    let totalScore = 0;
-    for (const q of questions) {
-      const qScore = Number(q.score) || 10;
-      totalScore += qScore;
-      const userAns = answers[q.id];
-      if (userAns === undefined || userAns === null) continue;
-      const correctAnswers = Array.isArray(q.correct_answers)
-        ? q.correct_answers
-        : (typeof q.correct_answers === 'string' ? JSON.parse(q.correct_answers || '[]') : [q.correct_answers]);
-      if (correctAnswers.some(ca => String(ca).trim() === String(userAns).trim())) earnedScore += qScore;
-    }
-
-    const calculatedScore = Math.round((earnedScore / totalScore) * 100);
-    const isPassed = calculatedScore >= (Number(exam.pass_score) || 60);
+    const { score: calculatedScore, passed: isPassed } = gradeLmsExam(questions, answers, exam.pass_score);
 
     const attemptRes = await client.query(
       `INSERT INTO exam_attempts (exam_id, user_id, started_at, completed_at, score, passed, answers)
@@ -3356,24 +3433,7 @@ app.post('/api/lms/exams/:id/attempts', authenticateToken, async (req, res) => {
       [examId, userId, started_at || null, calculatedScore, isPassed, JSON.stringify(answers)]
     );
 
-    let firstPass = false;
-    if (isPassed) {
-      // The unique (user_id, title) achievement is the idempotency gate: CEU hours are granted once per exam.
-      const achievement = await client.query(
-        `INSERT INTO user_achievements (user_id, title, description, icon, earned_at)
-         VALUES ($1, $2, $3, 'Award', NOW())
-         ON CONFLICT (user_id, title) DO NOTHING RETURNING id`,
-        [userId, `${exam.title} Başarısı`, 'Sınavı başarıyla tamamladınız.']
-      );
-      firstPass = achievement.rowCount === 1;
-      if (firstPass) {
-        await client.query(
-          `INSERT INTO education (user_id, title, hours, completed_date, type, notes)
-           VALUES ($1, $2, 1.0, NOW(), 'WEBINAR', $3)`,
-          [userId, `${exam.title} Sınavı Tamamlandı`, 'LMS Sınav Başarısı']
-        );
-      }
-    }
+    const firstPass = isPassed && await grantLegacyExamCredit(client, userId, exam, attemptRes.rows[0].id);
 
     await client.query('COMMIT');
     committed = true;
@@ -3434,6 +3494,10 @@ app.post('/api/admin/system-settings', authenticateToken, async (req, res) => {
 
 // Send Membership Invite to Visitor
 app.post('/api/admin/visitors/:id/send-membership-invite', authenticateToken, async (req, res) => {
+  if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Access denied' });
+  if (membershipPilotEnabled()) {
+    return res.status(409).json({ code: 'MEMBERSHIP_JOURNEY_REQUIRED', error: 'Üyelik teklifi, doğrulanmış ziyaret üzerinden grup başkanı tarafından gönderilir.' });
+  }
   const { id } = req.params;
   try {
     // 1. Get visitor and group info
@@ -3483,7 +3547,11 @@ app.delete('/api/admin/visitors/:id', authenticateToken, async (req, res) => {
       if (pRes.rows.length === 0) return res.status(403).json({ error: 'Yetkisiz işlem' });
     }
 
-    await pool.query('DELETE FROM visitors WHERE id = $1', [id]);
+    const removed = await pool.query(`DELETE FROM visitors v WHERE v.id=$1
+      AND to_jsonb(v)->>'membership_visit_right_id' IS NULL`, [id]);
+    if (!removed.rowCount) {
+      return res.status(409).json({ code: 'MEMBERSHIP_VISIT_HISTORY', error: 'Üyelik sürecine bağlı ziyaret geçmişi saklanır.' });
+    }
     res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -3505,6 +3573,12 @@ app.delete('/api/groups/:id', authenticateToken, async (req,res)=>{
 // Group Activities (One-to-Ones for Group Manager)
 app.get('/api/groups/:id/activities', authenticateToken, async (req, res) => {
   try {
+    if (membershipPilotEnabled()) {
+      if (!isUuid(req.params.id)) return res.status(400).json({error:'Geçersiz grup.'});
+      if (!await hasPilotGroupAccess(pool, req.user.id, req.params.id)) {
+        return res.status(403).json({error:'Grup etkinliklerini görüntüleme yetkiniz yok.'});
+      }
+    }
     const { rows } = await pool.query(
       `SELECT o.*, u1.name as requester_name, u2.name as partner_name, u1.profession as requester_profession
        FROM one_to_ones o

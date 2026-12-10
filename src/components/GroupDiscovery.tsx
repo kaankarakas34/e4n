@@ -7,6 +7,7 @@ import { Button } from '../shared/Button';
 import { Users, TrendingUp, Handshake, Calendar, Clock, AlertTriangle, CheckCircle, X, ShieldAlert } from 'lucide-react';
 
 interface FreeVisitsState {
+  byAssignment?: boolean;
   isSubscribed: boolean;
   userProfession?: string;
   visitsUsed: number;
@@ -169,6 +170,14 @@ export function GroupDiscovery() {
   };
 
   const remainingVisits = freeVisits ? freeVisits.remainingVisits : 2;
+
+  if (freeVisits?.byAssignment) return (
+    <section className="space-y-3 rounded border bg-white p-6" aria-label="Grup ziyareti">
+      <h2 className="text-xl font-bold">Grup ziyareti</h2>
+      <p>Grup başkanı veya yönetim ziyaret hakkı açtığında atanan grubu ve tarihleri Üyelik ekranında görebilirsiniz.</p>
+      <Link className="font-medium underline" to="/membership">Üyelik ve ziyaret durumum</Link>
+    </section>
+  );
 
   return (
     <section aria-label="Grup seçimi" className="space-y-4 rounded-xl bg-white p-6 border shadow-sm">

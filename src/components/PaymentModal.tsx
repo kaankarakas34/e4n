@@ -15,6 +15,7 @@ interface PaymentModalProps {
     amount: number;
     onSuccess: (paymentDetails?: any) => void | Promise<void>;
     isMembership?: boolean;
+    failedInvoiceId?: string;
     initialBillingData?: {
         company?: string;
         tax_number?: string;
@@ -29,7 +30,11 @@ interface PaymentModalProps {
     };
 }
 
-export function PaymentModal({ isOpen, onClose, planTitle, amount, onSuccess, isMembership = false, initialBillingData, action }: PaymentModalProps) {
+const pendingPaymentMessage = (paymentVerified: unknown) => paymentVerified === true
+    ? 'Ödemeniz doğrulandı. Üyelik işlemi yönetim incelemesi bekliyor. Tekrar ödeme yapmayın.'
+    : 'Ödeme henüz kesinleşmedi. Yeni ödeme başlatmadan işlem durumunu kontrol edin.';
+
+export function PaymentModal({ isOpen, onClose, planTitle, amount, onSuccess, isMembership = false, initialBillingData, action, failedInvoiceId }: PaymentModalProps) {
     const { user, updateUser } = useAuthStore();
     const billingPending=useRef(false);
     const liveOpen=useRef(isOpen);liveOpen.current=isOpen;
@@ -73,7 +78,15 @@ export function PaymentModal({ isOpen, onClose, planTitle, amount, onSuccess, is
         billingPending.current=false;setIsProcessing(false);
         const version = ++attempt.current;
         if (isOpen) {
-            void readPaymentAttempt(paymentContext).then(saved => {
+            void readPaymentAttempt(paymentContext).then(async saved => {
+                if (attempt.current !== version || currentContext.current !== paymentContext) return;
+                if (saved && failedInvoiceId) {
+                    const invoiceId = saved.invoiceId ?? (await api.resumePayment(saved.requestKey).catch(() => null))?.invoiceId;
+                    if (invoiceId === failedInvoiceId) {
+                        await clearPaymentAttempt(paymentContext, saved.requestKey);
+                        saved = null;
+                    }
+                }
                 if (attempt.current !== version || currentContext.current !== paymentContext) return;
                 const restored = saved ? {...saved,context:paymentContext} : null;
                 receiptRef.current = restored; setReceipt(restored);
@@ -94,7 +107,7 @@ export function PaymentModal({ isOpen, onClose, planTitle, amount, onSuccess, is
             popupCleanup.current?.();
             popupCleanup.current = null;
         };
-    }, [isOpen, paymentContext]);
+    }, [isOpen, paymentContext, failedInvoiceId]);
 
     // Pre-populate billing data from user store or initial billing data when modal opens
     useEffect(() => {
@@ -206,7 +219,7 @@ export function PaymentModal({ isOpen, onClose, planTitle, amount, onSuccess, is
                     if (!isCurrent()) return;
                     receiptRef.current = null; setReceipt(null); setError('Ödeme sağlayıcısı işlemi başarısız olarak doğruladı.'); return;
                 }
-                if (!['SUCCESS','PAID'].includes(status.status)) { setError('Ödeme henüz kesinleşmedi. Yeni ödeme başlatmadan işlem durumunu kontrol edin.'); return; }
+                if (!['SUCCESS','PAID'].includes(status.status)) { setError(pendingPaymentMessage(status.paymentVerified)); return; }
                 await onSuccess({ cardName: cardData.cardName, finalAmount:payment.amount,  invoiceId:payment.invoiceId });
                 await clearPaymentAttempt(paymentContext,payment.requestKey);
             } catch {
@@ -335,7 +348,7 @@ export function PaymentModal({ isOpen, onClose, planTitle, amount, onSuccess, is
                 await clearPaymentAttempt(paymentContext,payment.requestKey);
                 if (!isCurrent()) return;
                 receiptRef.current = null; setReceipt(null); setError('Ödeme sağlayıcısı işlemi başarısız olarak doğruladı.');
-            } else setError('Ödeme henüz kesinleşmedi. Yeni ödeme başlatmadan işlem durumunu kontrol edin.');
+            } else setError(pendingPaymentMessage(result.paymentVerified));
         } catch { if (isCurrent()) setError('Ödeme sonucu doğrulanamadı. Tekrar ödeme yapmadan işlem durumunu kontrol edin.'); }
         finally { if(isCurrent()) { pending.current=false;setIsProcessing(false); } }
     };

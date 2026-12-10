@@ -1,0 +1,1 @@
+ALTER TABLE membership_orientation_records ADD COLUMN review_notified_at timestamptz;

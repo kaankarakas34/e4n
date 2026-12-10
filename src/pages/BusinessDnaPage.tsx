@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Sparkles,
   ArrowRight,
@@ -51,6 +51,10 @@ export function BusinessDnaPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [membershipPilot, setMembershipPilot] = useState(false);
+  const [company, setCompany] = useState('');
+  const [loadFailure, setLoadFailure] = useState<'membership' | 'general' | null>(null);
+  const [retry, setRetry] = useState(0);
 
   // Search & custom entry states for taxonomies
   const [serviceSearch, setServiceSearch] = useState('');
@@ -60,36 +64,49 @@ export function BusinessDnaPage() {
   const [customNeedInput, setCustomNeedInput] = useState('');
 
   useEffect(() => {
-    loadProfile();
-  }, []);
-
-  const loadProfile = async () => {
+    let current = true;
     setIsLoading(true);
-    try {
-      const res: any = await api.getMyBusinessProfile();
-      if (res?.profile) {
-        setProfile(res.profile);
-        const ans = res.profile.answers || {};
-        // Auto-seed Q02 if profession exists on user
-        if (!ans.q02?.profession && res.profession) {
-          ans.q02 = { profession: res.profession };
-        }
-        setAnswers(ans);
-        if (res.profile.currentStep && res.profile.status === 'draft') {
-          setCurrentStep(res.profile.currentStep);
-        }
+    setLoadFailure(null);
+    api.getMyBusinessProfile().then(result => {
+      if (!current) return;
+      const saved = result.profile;
+      const savedAnswers = saved.answers || {};
+      setProfile(saved);
+      setMembershipPilot(result.membershipPilot === true);
+      setCompany(result.company);
+      setAnswers(!savedAnswers.q02?.profession && result.profession
+        ? { ...savedAnswers, q02: { ...savedAnswers.q02, profession: result.profession } }
+        : savedAnswers);
+      const step = saved.currentStep;
+      setCurrentStep(saved.status === 'draft' && typeof step === 'number' && Number.isInteger(step)
+        && step >= 1 && step <= BUSINESS_DNA_SECTIONS.length ? step : 1);
+    }).catch((error: unknown) => {
+      if (current) {
+        setLoadFailure(error instanceof Error && 'status' in error && error.status === 403 ? 'membership' : 'general');
       }
-    } catch (err) {
-      console.error('Failed to load profile', err);
+    }).finally(() => { if (current) setIsLoading(false); });
+    return () => { current = false; };
+  }, [user?.id, retry]);
+
+  const acceptProfileInformation = async () => {
+    setIsSaving(true);
+    setNotification(null);
+    try {
+      const { profile: saved } = await api.saveBusinessProfileConsent(true, 'membership-pilot-1');
+      setProfile(saved);
+    } catch {
+      setNotification({ type: 'error', message: 'Bilgilendirme onayı kaydedilemedi. Tekrar deneyin.' });
     } finally {
-      setIsLoading(false);
+      setIsSaving(false);
     }
   };
 
   const handleSaveDraft = async (stepToSave = currentStep, silent = false) => {
+    if (isSaving) return false;
     setIsSaving(true);
+    setNotification(null);
     try {
-      const res: any = await api.saveBusinessProfileDraft(answers, stepToSave);
+      const res = await api.saveBusinessProfileDraft(answers, stepToSave);
       if (res?.profile) {
         setProfile(res.profile);
       }
@@ -97,19 +114,18 @@ export function BusinessDnaPage() {
         setNotification({ type: 'success', message: 'Taslak başarıyla kaydedildi.' });
         setTimeout(() => setNotification(null), 3500);
       }
-    } catch (err: any) {
-      if (!silent) {
-        setNotification({ type: 'error', message: err.message || 'Taslak kaydedilirken hata oluştu.' });
-      }
+      return true;
+    } catch {
+      setNotification({ type: 'error', message: 'Taslak kaydedilemedi. Yanıtlarınızı yeniden kaydetmeyi deneyin.' });
+      return false;
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleNextStep = async () => {
-    await handleSaveDraft(currentStep + 1, true);
-    if (currentStep < 5) {
-      setCurrentStep(currentStep + 1);
+  const openStep = async (step: number) => {
+    if (step !== currentStep && await handleSaveDraft(step, true)) {
+      setCurrentStep(step);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
@@ -125,11 +141,11 @@ export function BusinessDnaPage() {
     setIsSaving(true);
     setNotification(null);
     try {
-      const res: any = await api.completeBusinessProfile(answers);
+      const res = await api.completeBusinessProfile(answers);
       if (res?.profile) {
         setProfile(res.profile);
         setIsEditing(false);
-        setNotification({ type: 'success', message: 'Tebrikler! Seviye 1 Üye İş DNA profiliniz başarıyla tamamlandı.' });
+        setNotification({ type: 'success', message: 'İş Profiliniz tamamlandı.' });
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } catch (err: any) {
@@ -150,14 +166,14 @@ export function BusinessDnaPage() {
     if (!profile) return;
     const nextVal = !profile.isPublicToGroup;
     try {
-      const res: any = await api.updateBusinessProfileVisibility(nextVal);
+      const res = await api.updateBusinessProfileVisibility(nextVal);
       if (res?.profile) {
         setProfile(res.profile);
         setNotification({
           type: 'success',
           message: nextVal
             ? 'İş profiliniz grup arkadaşlarınızın incelemesine açıldı.'
-            : 'İş profiliniz grup arkadaşlarınıza kapatıldı (Sadece Admin ve Grup Başkanı görebilir).',
+            : 'İş Profiliniz grup arkadaşlarınıza kapatıldı.',
         });
         setTimeout(() => setNotification(null), 4000);
       }
@@ -177,6 +193,33 @@ export function BusinessDnaPage() {
     );
   }
 
+  if (loadFailure || !profile) return (
+    <main className="mx-auto max-w-2xl p-6">
+      <h1 className="text-2xl font-bold">İş Profili</h1>
+      {loadFailure === 'membership' ? <>
+        <p className="my-3">İş Profili, grup üyeliğiniz başladıktan sonra açılır.</p>
+        <Link className="font-semibold underline" to="/membership">Üyelik durumunu aç</Link>
+      </> : <>
+        <p className="my-3" role="alert">İş Profili yüklenemedi.</p>
+        <Button variant="outline" onClick={() => setRetry(value => value + 1)}>Tekrar dene</Button>
+      </>}
+    </main>
+  );
+
+  if (membershipPilot && profile.consentAccepted !== true) return (
+    <main className="mx-auto max-w-2xl space-y-4 p-6">
+      <h1 className="text-2xl font-bold">İş Profiline başlamadan önce</h1>
+      <p>16 soruluk İş Profilinde işinizi, hedef müşterilerinizi ve iş birliği alanlarınızı tanıtabilirsiniz. Profilin tamamlanma durumu, Yeni Üye değerlendirmesinde kullanılır.</p>
+      <p>Yanıtlarınızı siz, admin, grup başkanı ve size atanmış Birebir Koordinatörü görebilir. Grup paylaşımını daha sonra profilinizden açabilirsiniz.</p>
+      <p>Bu bilgilerle ileride birebir ve iş birliği önerileri sunulması planlanıyor.</p>
+      {notification && <p role="alert">{notification.message}</p>}
+      <div className="flex flex-wrap items-center gap-4">
+        <Button disabled={isSaving} onClick={acceptProfileInformation}>Bilgilendirmeyi kabul et</Button>
+        <Link className="underline" to="/dashboard">Ana sayfaya dön</Link>
+      </div>
+    </main>
+  );
+
   const isCompleted = profile?.status === 'completed' && !isEditing;
 
   return (
@@ -187,18 +230,20 @@ export function BusinessDnaPage() {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2 mb-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-red-600/30 text-red-300 border border-red-500/40">
+                {!membershipPilot && <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-red-600/30 text-red-300 border border-red-500/40">
                   <Sparkles className="w-3.5 h-3.5" /> Seviye 1 • Üye İş DNA'sı
-                </span>
+                </span>}
                 <span className="text-xs text-slate-400 font-medium bg-slate-800 px-2.5 py-0.5 rounded-full border border-slate-700">
                   Sürüm 1.0 • 16 Soru
                 </span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-                İş ve Yönlendirme Profili
+                {membershipPilot ? 'İş Profili' : 'İş ve Yönlendirme Profili'}
               </h1>
               <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl leading-relaxed">
-                Yapay zekâ algoritmamızın sizlere en nitelikli işleri yönlendirmesi ve kapalı grup başvurularınızı değerlendirmesi için faaliyetlerinizi yapılandırın.
+                {membershipPilot
+                  ? 'İşinizi, müşterilerinizi ve iş birliği beklentilerinizi tanımlayın.'
+                  : 'Yapay zekâ algoritmamızın sizlere en nitelikli işleri yönlendirmesi ve kapalı grup başvurularınızı değerlendirmesi için faaliyetlerinizi yapılandırın.'}
               </p>
             </div>
 
@@ -246,7 +291,8 @@ export function BusinessDnaPage() {
                   <p className="text-xs text-slate-600 mt-0.5 max-w-xl">
                     {profile.isPublicToGroup
                       ? 'Profil özetiniz dahil olduğunuz gruptaki iş arkadaşlarınız tarafından görüntülenebilir. Bu sayede size daha nitelikli yönlendirmeler yapabilirler.'
-                      : 'Profiliniz şu anda dışarıya kapalıdır. Sadece Admin ve Grup Başkanı görebilir. Arkadaşlarınızın sizi tanıması için açabilirsiniz.'}
+                      : membershipPilot ? 'Profilinizi siz, admin, grup başkanı ve size atanmış Birebir Koordinatörü görebilir.'
+                        : 'Profiliniz şu anda dışarıya kapalıdır. Sadece Admin ve Grup Başkanı görebilir. Arkadaşlarınızın sizi tanıması için açabilirsiniz.'}
                   </p>
                 </div>
               </div>
@@ -470,10 +516,8 @@ export function BusinessDnaPage() {
                   <button
                     key={sec.step}
                     type="button"
-                    onClick={() => {
-                      handleSaveDraft(sec.step, true);
-                      setCurrentStep(sec.step);
-                    }}
+                    onClick={() => openStep(sec.step)}
+                    disabled={isSaving}
                     className={`text-left p-2 rounded-xl transition-all ${
                       currentStep === sec.step
                         ? 'bg-indigo-50 border border-indigo-200 text-indigo-950 font-bold'
@@ -496,14 +540,18 @@ export function BusinessDnaPage() {
                   <h3 className="text-lg font-black text-slate-900">Bölüm A — İş ve Uzmanlık</h3>
                   <p className="text-xs text-slate-500 mt-0.5">Faaliyetlerinizi ve temel uzmanlık alanınızı tanımlayın.</p>
                 </div>
+                {membershipPilot && company && <p className="text-sm text-slate-700">
+                  Kayıtlı şirketiniz <strong>{company}</strong> <Link className="ml-2 underline" to="/profile">Hesap bilgilerini düzenle</Link>
+                </p>}
 
                 {/* Q01 */}
                 <div className="space-y-1.5">
-                  <label className="block text-sm font-extrabold text-slate-900">
+                  <label className="block text-sm font-extrabold text-slate-900" htmlFor="business-description">
                     Q01 — Şirketiniz tam olarak ne iş yapıyor? <span className="text-red-500">*</span>
                   </label>
                   <p className="text-xs text-slate-500">Kime, hangi ürün veya hizmeti sunduğunuzu somut biçimde anlatın (30-1000 karakter).</p>
                   <textarea
+                    id="business-description"
                     rows={4}
                     value={answers.q01 || ''}
                     onChange={(e) => setAnswers({ ...answers, q01: e.target.value })}
@@ -517,11 +565,14 @@ export function BusinessDnaPage() {
 
                 {/* Q02 */}
                 <div className="space-y-1.5">
-                  <label className="block text-sm font-extrabold text-slate-900">
+                  <label className="block text-sm font-extrabold text-slate-900" htmlFor="business-profession">
                     Q02 — Ana mesleğiniz veya faaliyet alanınız nedir? <span className="text-red-500">*</span>
                   </label>
-                  <p className="text-xs text-slate-500">Grup tekil temsil kuralı için birincil ana mesleğinizi belirtin.</p>
+                  <p className="text-xs text-slate-500">{membershipPilot
+                    ? 'İş Profilinizde göstermek istediğiniz ana mesleği belirtin.'
+                    : 'Grup tekil temsil kuralı için birincil ana mesleğinizi belirtin.'}</p>
                   <input
+                    id="business-profession"
                     type="text"
                     value={answers.q02?.profession || ''}
                     onChange={(e) => setAnswers({ ...answers, q02: { ...answers.q02, profession: e.target.value } })}
@@ -1234,7 +1285,8 @@ export function BusinessDnaPage() {
                 {currentStep < 5 ? (
                   <Button
                     type="button"
-                    onClick={handleNextStep}
+                    onClick={() => openStep(currentStep + 1)}
+                    disabled={isSaving}
                     className="w-full sm:w-auto bg-slate-900 hover:bg-slate-800 text-white font-extrabold px-6 py-2.5 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <span>Kaydet ve Devam Et</span>
@@ -1248,7 +1300,7 @@ export function BusinessDnaPage() {
                     className="w-full sm:w-auto bg-red-600 hover:bg-red-500 text-white font-black px-7 py-3 rounded-xl text-sm shadow-lg shadow-red-900/30 flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Seviye 1 İş DNA'sını Tamamla</span>
+                    <span>{membershipPilot ? 'İş Profilini tamamla' : "Seviye 1 İş DNA'sını Tamamla"}</span>
                   </Button>
                 )}
               </div>

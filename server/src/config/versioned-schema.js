@@ -1,3 +1,4 @@
+import { membershipPilotEnabled } from '../membership-pilot.js';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -46,6 +47,29 @@ const normalRegistrationSql=readFileSync(path.join(serverDir,'supabase/migration
 const membershipContextSql=readFileSync(path.join(serverDir,'supabase/migrations/20261009073843_membership_operation_context.sql'),'utf8');
 const companyBillingSql=readFileSync(path.join(serverDir,'supabase/migrations/20261009115143_required_company_billing.sql'),'utf8');
 const groupApplicationSql=readFileSync(path.join(serverDir,'supabase/migrations/20261009140000_group_application_workflow.sql'),'utf8');
+const membershipOfferSql=readFileSync(path.join(serverDir,'migrations/0029_membership_offer_checkout.sql'),'utf8');
+const membershipVisitRightsSql=readFileSync(path.join(serverDir,'migrations/0030_membership_visit_rights.sql'),'utf8');
+const membershipIntroScheduleSql=readFileSync(path.join(serverDir,'migrations/0031_membership_intro_schedule.sql'),'utf8');
+const membershipIntroCompletionSql=readFileSync(path.join(serverDir,'migrations/0032_membership_intro_completion.sql'),'utf8');
+const membershipOrientationSql=readFileSync(path.join(serverDir,'migrations/0033_membership_orientation.sql'),'utf8');
+const membershipOrientationApprovalSql=readFileSync(path.join(serverDir,'migrations/0034_membership_orientation_approval.sql'),'utf8');
+const membershipIntroFollowupsSql=readFileSync(path.join(serverDir,'migrations/0035_membership_intro_followups.sql'),'utf8');
+const membershipOrientationReminderSql=readFileSync(path.join(serverDir,'migrations/0036_membership_orientation_reminder.sql'),'utf8');
+const membershipJourneyTimelineSql=readFileSync(path.join(serverDir,'migrations/0037_membership_journey_timeline.sql'),'utf8');
+const membershipPaymentReviewSql=readFileSync(path.join(serverDir,'migrations/0038_membership_payment_review.sql'),'utf8');
+const membershipTrainingContributionSql=readFileSync(path.join(serverDir,'migrations/0039_membership_training_contribution_index.sql'),'utf8');
+const membershipIntroRequestsSql=readFileSync(path.join(serverDir,'migrations/0040_membership_intro_requests.sql'),'utf8');
+const membershipIntroAppointmentsSql=readFileSync(path.join(serverDir,'migrations/0050_membership_intro_appointments.sql'),'utf8');
+const membershipRecoverySql=readFileSync(path.join(serverDir,'migrations/0051_membership_visit_and_offer_recovery.sql'),'utf8');
+const membershipHeadlessLmsCourseSql=readFileSync(path.join(serverDir,'migrations/0041_membership_headless_lms_course.sql'),'utf8');
+const membershipHeadlessLmsAssignmentsSql=readFileSync(path.join(serverDir,'migrations/0042_membership_headless_lms_assignments.sql'),'utf8');
+const membershipHeadlessLmsLessonCompletionsSql=readFileSync(path.join(serverDir,'migrations/0043_membership_headless_lms_lesson_completions.sql'),'utf8');
+const membershipHeadlessLmsCourseResumeSql=readFileSync(path.join(serverDir,'migrations/0044_membership_headless_lms_course_resume.sql'),'utf8');
+const membershipHeadlessLmsExamsSql=readFileSync(path.join(serverDir,'migrations/0045_membership_headless_lms_exams.sql'),'utf8');
+const membershipHeadlessLmsExamTimersSql=readFileSync(path.join(serverDir,'migrations/0046_membership_headless_lms_exam_timers.sql'),'utf8');
+const membershipHeadlessLmsExamCeuSql=readFileSync(path.join(serverDir,'migrations/0047_membership_headless_lms_exam_ceu.sql'),'utf8');
+const membershipHeadlessLmsLessonDocumentsSql=readFileSync(path.join(serverDir,'migrations/0048_membership_headless_lms_lesson_documents.sql'),'utf8');
+const membershipHeadlessLmsCourseRevisionsSql=readFileSync(path.join(serverDir,'migrations/0049_membership_headless_lms_course_revisions.sql'),'utf8');
 const versions = [
   { version: '0001_init_schema', checksum: checksum(initSql), apply: client => client.query(initSql) },
   { version: '0002_runtime_extensions', checksum: checksum(runtimeSource), apply: client => runMigrations(client) },
@@ -75,6 +99,29 @@ const versions = [
   { version: '0026_open_normal_registration', checksum: checksum(normalRegistrationSql), apply: client => client.query(normalRegistrationSql) },
   { version: '0027_required_company_billing', checksum: checksum(companyBillingSql), apply: client => client.query(companyBillingSql) },
   { version: '0028_group_application_workflow', checksum: checksum(groupApplicationSql), apply: client => client.query(groupApplicationSql) },
+  { version: '0029_membership_offer_checkout', checkoutPilot: true, checksum: checksum(membershipOfferSql), apply: client => client.query(membershipOfferSql) },
+  { version: '0030_membership_visit_rights', checkoutPilot: true, checksum: checksum(membershipVisitRightsSql), apply: client => client.query(membershipVisitRightsSql) },
+  { version: '0031_membership_intro_schedule', checkoutPilot: true, checksum: checksum(membershipIntroScheduleSql), apply: client => client.query(membershipIntroScheduleSql) },
+  { version: '0032_membership_intro_completion', checkoutPilot: true, checksum: checksum(membershipIntroCompletionSql), apply: client => client.query(membershipIntroCompletionSql) },
+  { version: '0033_membership_orientation', checkoutPilot: true, checksum: checksum(membershipOrientationSql), apply: client => client.query(membershipOrientationSql) },
+  { version: '0034_membership_orientation_approval', checkoutPilot: true, checksum: checksum(membershipOrientationApprovalSql), apply: client => client.query(membershipOrientationApprovalSql) },
+  { version: '0035_membership_intro_followups', checkoutPilot: true, checksum: checksum(membershipIntroFollowupsSql), apply: client => client.query(membershipIntroFollowupsSql) },
+  { version: '0036_membership_orientation_reminder', checkoutPilot: true, checksum: checksum(membershipOrientationReminderSql), apply: client => client.query(membershipOrientationReminderSql) },
+  { version: '0037_membership_journey_timeline', checkoutPilot: true, checksum: checksum(membershipJourneyTimelineSql), apply: client => client.query(membershipJourneyTimelineSql) },
+  { version: '0038_membership_payment_review', checkoutPilot: true, checksum: checksum(membershipPaymentReviewSql), apply: client => client.query(membershipPaymentReviewSql) },
+  { version: '0039_membership_training_contribution_index', checkoutPilot: true, checksum: checksum(membershipTrainingContributionSql), apply: client => client.query(membershipTrainingContributionSql) },
+  { version: '0040_membership_intro_requests', checkoutPilot: true, checksum: checksum(membershipIntroRequestsSql), apply: client => client.query(membershipIntroRequestsSql) },
+  { version: '0041_membership_headless_lms_course', checkoutPilot: true, checksum: checksum(membershipHeadlessLmsCourseSql), apply: client => client.query(membershipHeadlessLmsCourseSql) },
+  { version: '0042_membership_headless_lms_assignments', checkoutPilot: true, checksum: checksum(membershipHeadlessLmsAssignmentsSql), apply: client => client.query(membershipHeadlessLmsAssignmentsSql) },
+  { version: '0043_membership_headless_lms_lesson_completions', checkoutPilot: true, checksum: checksum(membershipHeadlessLmsLessonCompletionsSql), apply: client => client.query(membershipHeadlessLmsLessonCompletionsSql) },
+  { version: '0044_membership_headless_lms_course_resume', checkoutPilot: true, checksum: checksum(membershipHeadlessLmsCourseResumeSql), apply: client => client.query(membershipHeadlessLmsCourseResumeSql) },
+  { version: '0045_membership_headless_lms_exams', checkoutPilot: true, checksum: checksum(membershipHeadlessLmsExamsSql), apply: client => client.query(membershipHeadlessLmsExamsSql) },
+  { version: '0046_membership_headless_lms_exam_timers', checkoutPilot: true, checksum: checksum(membershipHeadlessLmsExamTimersSql), apply: client => client.query(membershipHeadlessLmsExamTimersSql) },
+  { version: '0047_membership_headless_lms_exam_ceu', checkoutPilot: true, checksum: checksum(membershipHeadlessLmsExamCeuSql), apply: client => client.query(membershipHeadlessLmsExamCeuSql) },
+  { version: '0048_membership_headless_lms_lesson_documents', checkoutPilot: true, checksum: checksum(membershipHeadlessLmsLessonDocumentsSql), apply: client => client.query(membershipHeadlessLmsLessonDocumentsSql) },
+  { version: '0049_membership_headless_lms_course_revisions', checkoutPilot: true, checksum: checksum(membershipHeadlessLmsCourseRevisionsSql), apply: client => client.query(membershipHeadlessLmsCourseRevisionsSql) },
+  { version: '0050_membership_intro_appointments', checkoutPilot: true, checksum: checksum(membershipIntroAppointmentsSql), apply: client => client.query(membershipIntroAppointmentsSql) },
+  { version: '0051_membership_visit_and_offer_recovery', checkoutPilot: true, checksum: checksum(membershipRecoverySql), apply: client => client.query(membershipRecoverySql) },
 ];
 
 // Captured twice from init.sql without demo seeds on isolated PostgreSQL 17.11.
@@ -151,6 +198,7 @@ export async function applyVersionedSchema({ dbPool = pool, adoptLegacyInit = fa
         if (recorded !== item.checksum) throw new Error(`Schema version checksum changed: ${item.version}`);
         continue;
       }
+      if (item.checkoutPilot && !membershipPilotEnabled()) continue;
       await item.apply(client);
       await client.query('INSERT INTO schema_migrations (version, checksum) VALUES ($1, $2)', [item.version, item.checksum]);
       newlyApplied.push(item.version);
@@ -161,7 +209,7 @@ export async function applyVersionedSchema({ dbPool = pool, adoptLegacyInit = fa
       await client.query("UPDATE schema_migrations SET baseline_catalog_sha256=$1, execution_origin='reviewed_production_reconciliation', baseline_access_sha256=$2 WHERE version='0001_init_schema'",[reconciledProductionCatalog,checksum(productionBaselineAccessSql)]);
     }
     await client.query('COMMIT');
-    return { applied: newlyApplied, adoptedLegacyInit, reconciledProductionCatalog, totalVersions: versions.length };
+    return { applied: newlyApplied, adoptedLegacyInit, reconciledProductionCatalog, totalVersions: appliedByVersion.size + newlyApplied.length };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;

@@ -27,7 +27,8 @@ export function installAdminGroupDetail(app, { pool, authenticateToken }) {
         (SELECT count(*)::int FROM attendance a JOIN users u ON u.id=a.user_id WHERE a.event_id=e.id) AS attendees_count,
         (SELECT count(*)::int FROM attendance a JOIN users u ON u.id=a.user_id WHERE a.event_id=e.id AND a.status='PRESENT') AS present_count
         FROM events e WHERE e.group_id=$1 AND e.type IS DISTINCT FROM 'education' ORDER BY e.start_at DESC,e.id LIMIT 5001`, args)).rows;
-      const visitors = (await client.query(`SELECT v.id,v.name,v.profession,v.company,v.email,v.visited_at,v.status,u.name AS inviter_name
+      const visitors = (await client.query(`SELECT v.id,v.name,v.profession,v.company,v.email,v.visited_at,v.status,u.name AS inviter_name,
+        to_jsonb(v)->>'membership_visit_right_id' IS NOT NULL AS membership_visit
         FROM visitors v LEFT JOIN users u ON u.id=v.inviter_id WHERE v.group_id=$1 ORDER BY v.visited_at DESC,v.id LIMIT 5001`, args)).rows;
       const referrals = (await client.query(`SELECT r.id,r.status,r.amount::text AS amount,r.created_at,g.name AS from_member_name,u.name AS to_member_name
         FROM referrals r JOIN users g ON g.id=r.giver_id JOIN users u ON u.id=r.receiver_id

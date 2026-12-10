@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import { api } from '../api/api';
 import { AdminVisitorQueue } from '../components/AdminVisitorQueue';
+import { useMembershipPilotMode } from '../hooks/useMembershipPilotMode';
 import { Card, CardContent, CardHeader, CardTitle } from '../shared/Card';
 import { Button } from '../shared/Button';
 import { Badge } from '../shared/Badge';
@@ -50,32 +51,22 @@ interface Member {
 export function AdminVisitors() {
     const navigate = useNavigate();
     const { user } = useAuthStore();
+    const legacyActions = useMembershipPilotMode(user?.id, user?.role === 'ADMIN') === 'legacy';
     const [visitors, setVisitors] = useState<PublicVisitor[]>([]);
     const [pendingMembers, setPendingMembers] = useState<Member[]>([]);
     const [loading, setLoading] = useState(true);
-    const [activeTab, setActiveTab] = useState<'groupRequests' | 'visitors' | 'registrations' | 'members' | 'education'>('groupRequests');
+    const [activeTab, setActiveTab] = useState<'groupRequests' | 'visitors' | 'registrations' | 'members' | 'education'>('registrations');
+    const [archiveOpen, setArchiveOpen] = useState(false);
     const [groups, setGroups] = useState<any[]>([]);
     const [events, setEvents] = useState<any[]>([]);
     const [selectedEventId, setSelectedEventId] = useState<string>('');
 
+    const webForms = visitors.filter(v =>
+        !['visitor_invite', 'visitor_payment', 'visitor_free', 'free_member_visitor', 'education_application', 'meta_import', 'legacy_data'].includes(v.source ?? '')
+    );
     const getFilteredItems = () => {
         if (activeTab === 'visitors') {
-            return visitors.filter(v => {
-                if (selectedEventId && v.event_id !== selectedEventId) {
-                    return false;
-                }
-                // Exclude payments and token invitations from visitor_checkout
-                if (v.source === 'visitor_invite' || v.source === 'visitor_payment' || v.source === 'visitor_free' || v.source === 'free_member_visitor') {
-                    return false;
-                }
-                if (v.why_join && v.why_join.trim() !== '') return true;
-                return (
-                    v.source !== 'education_application' && 
-                    v.source !== 'on_degerlendirme' && 
-                    v.source !== 'meta_import' && 
-                    v.source !== 'legacy_data'
-                );
-            });
+            return webForms.filter(v => !selectedEventId || v.event_id === selectedEventId);
         } else if (activeTab === 'registrations') {
             return visitors.filter(v => {
                 if (selectedEventId && v.event_id !== selectedEventId) {
@@ -106,33 +97,35 @@ export function AdminVisitors() {
     const [inviteError, setInviteError] = useState('');
 
     useEffect(() => {
-        if (activeTab !== 'groupRequests' && user?.role === 'ADMIN') fetchData();
-    }, [activeTab, user?.id, user?.role]);
-
-    const fetchData = async () => {
-        try {
+        if (activeTab === 'groupRequests' || user?.role !== 'ADMIN') return;
+        let current = true;
+        const fetchData = async () => {
             setLoading(true);
-            const [visitorsData, membersData, groupsData, eventsData] = await Promise.all([
-                api.getPublicVisitors(),
-                api.getMembers(),
-                api.getGroups(),
-                api.getEvents()
-            ]);
-
-            setVisitors(visitorsData || []);
-            setGroups(groupsData || []);
-            setEvents(eventsData || []);
-
-            if (Array.isArray(membersData)) {
-                // Filter only PENDING members for this view
-                setPendingMembers(membersData.filter((m: any) => m.status === 'PENDING' || m.account_status === 'PENDING'));
+            try {
+                if (activeTab === 'members') {
+                    const rows = await api.getMembers();
+                    if (current && Array.isArray(rows)) setPendingMembers(rows.filter((m: Member & { account_status?: string }) =>
+                        m.status === 'PENDING' || m.account_status === 'PENDING'));
+                } else {
+                    const [visitorRows, eventRows, groupRows] = await Promise.all([
+                        api.getPublicVisitors(), api.getEvents(),
+                        activeTab === 'visitors' && legacyActions ? api.getGroups() : Promise.resolve([]),
+                    ]);
+                    if (current) {
+                        setVisitors(visitorRows || []);
+                        setEvents(eventRows || []);
+                        setGroups(groupRows || []);
+                    }
+                }
+            } catch (error) {
+                console.error('Kayıtlar yüklenemedi:', error);
+            } finally {
+                if (current) setLoading(false);
             }
-        } catch (error) {
-            console.error('Veriler getirilirken hata:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
+        };
+        void fetchData();
+        return () => { current = false; };
+    }, [activeTab, legacyActions, user?.id, user?.role]);
 
     const handleVisitorStatusChange = async (id: string, newStatus: string, groupId?: string) => {
         try {
@@ -154,7 +147,7 @@ export function AdminVisitors() {
     };
 
     const confirmVisitorApprove = async () => {
-        if (!selectedVisitorForGroup || !selectedGroupId) return;
+        if (!legacyActions || !selectedVisitorForGroup || !selectedGroupId) return;
         try {
             // Update backend
             // Update backend using the api utility
@@ -174,6 +167,7 @@ export function AdminVisitors() {
     const [selectedApplication, setSelectedApplication] = useState<Member | null>(null);
 
     const handleApproveMember = async (member: Member) => {
+        if (!legacyActions) return;
         if (!confirm(`${member.full_name} isimli üyenin kaydını onaylamak istiyor musunuz?`)) return;
 
         try {
@@ -229,16 +223,16 @@ export function AdminVisitors() {
     return (
         <div className="min-h-screen bg-gray-50">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                <div className="flex items-center justify-between mb-6">
-                    <h1 className="text-3xl font-bold text-gray-900">Gelen Başvurular</h1>
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                    <h1 className="text-3xl font-bold text-gray-900">Ziyaretçi ve Eğitim Kayıtları</h1>
                     <div className="flex space-x-3">
-                        {activeTab !== 'groupRequests' && <Button onClick={() => {
+                        {activeTab === 'registrations' && <Button onClick={() => {
                             setIsInviteModalOpen(true);
                             setInviteStatus('idle');
                             setInviteEmail('');
                         }} className="bg-red-600 hover:bg-red-700 text-white flex items-center">
                             <Mail className="h-4 w-4 mr-2" />
-                            Ziyaretçi Davet Et
+                            Toplantıya Ziyaretçi Davet Et
                         </Button>}
                         <Button onClick={() => navigate('/admin')} className="flex items-center" variant="outline">
                             <Shield className="h-4 w-4 mr-2" />
@@ -246,30 +240,23 @@ export function AdminVisitors() {
                         </Button>
                     </div>
                 </div>
+                <p className="mb-4 text-sm text-slate-700">Yeni adayların tanışma, grup ziyareti ve teklif işlemlerini <Link className="font-semibold text-indigo-700 underline"
+                    to="/admin/membership-journey">Üyelik Süreci</Link> ekranından yürütün.</p>
 
                 {/* Tabs */}
                 <div className="flex flex-wrap gap-4 mb-6 border-b border-gray-200" aria-label="Başvuru türü">
-                    <button aria-pressed={activeTab === 'groupRequests'}
+                    {archiveOpen && <button aria-pressed={activeTab === 'groupRequests'}
                         onClick={() => setActiveTab('groupRequests')}
                         className={`pb-2 px-4 text-sm font-medium border-b-2 ${activeTab === 'groupRequests' ? 'border-red-600 text-red-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
-                        Üyelerin Ziyaret Talepleri
-                    </button>
-                    <button
+                        Önceki Grup Ziyaret Talepleri
+                    </button>}
+                    {archiveOpen && <button
                         onClick={() => setActiveTab('visitors')}
                         className={`pb-2 px-4 text-sm font-medium transition-colors border-b-2 flex items-center ${activeTab === 'visitors' ? 'border-red-600 text-red-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
                     >
                         <FileText className="w-4 h-4 mr-2" />
-                        Ziyaretçi Formları ({visitors.filter(v => {
-                            if (v.source === 'visitor_invite' || v.source === 'visitor_payment' || v.source === 'visitor_free' || v.source === 'free_member_visitor') return false;
-                            if (v.why_join && v.why_join.trim() !== '') return true;
-                            return (
-                                v.source !== 'education_application' && 
-                                v.source !== 'on_degerlendirme' && 
-                                v.source !== 'meta_import' && 
-                                v.source !== 'legacy_data'
-                            );
-                        }).length})
-                    </button>
+                        Eski Web Formları ({webForms.length})
+                    </button>}
                     <button
                         onClick={() => setActiveTab('registrations')}
                         className={`pb-2 px-4 text-sm font-medium transition-colors border-b-2 flex items-center ${activeTab === 'registrations' ? 'border-red-600 text-red-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
@@ -277,13 +264,13 @@ export function AdminVisitors() {
                         <Calendar className="w-4 h-4 mr-2" />
                         Toplantı Ziyaretçileri ({visitors.filter(v => v.source === 'visitor_invite' || v.source === 'visitor_payment' || v.source === 'visitor_free').length})
                     </button>
-                    <button
+                    {archiveOpen && <button
                         onClick={() => setActiveTab('members')}
                         className={`pb-2 px-4 text-sm font-medium transition-colors border-b-2 flex items-center ${activeTab === 'members' ? 'border-red-600 text-red-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
                     >
                         <UserPlus className="w-4 h-4 mr-2" />
-                        Yeni Üyelik Talepleri ({pendingMembers.length})
-                    </button>
+                        Eski Hesap Başvuruları
+                    </button>}
                     <button
                         onClick={() => setActiveTab('education')}
                         className={`pb-2 px-4 text-sm font-medium transition-colors border-b-2 flex items-center ${activeTab === 'education' ? 'border-red-600 text-red-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
@@ -291,18 +278,23 @@ export function AdminVisitors() {
                         <Shield className="w-4 h-4 mr-2" />
                         Eğitim Başvuruları ({visitors.filter(v => v.source === 'education_application').length})
                     </button>
+                    <button aria-expanded={archiveOpen} className="px-4 pb-2 text-sm font-semibold text-indigo-700 underline"
+                        onClick={() => {
+                            if (archiveOpen && ['groupRequests', 'visitors', 'members'].includes(activeTab)) setActiveTab('registrations');
+                            setArchiveOpen(open => !open);
+                        }}>{archiveOpen ? 'Eski kayıtları gizle' : 'Eski kayıtları göster'}</button>
                 </div>
 
                 {activeTab === 'groupRequests' ? <AdminVisitorQueue memberRequestsOnly onOpenMemberships={() => setActiveTab('members')} /> : <Card>
                     <CardHeader className="flex flex-col md:flex-row md:items-center md:justify-between space-y-4 md:space-y-0 pb-4 border-b border-gray-100">
                         <CardTitle>
                             {activeTab === 'visitors' 
-                                ? 'Web Sitesi Ziyaretçi Talepleri' 
+                                ? 'Eski Web Ziyaretçi Formları'
                                 : activeTab === 'registrations'
                                     ? 'Toplantı Ziyaretçi Katılımları (/ziyaretci)'
                                     : activeTab === 'education' 
                                         ? 'Eğitim Başvuruları' 
-                                        : 'Onay Bekleyen Üyelik Başvuruları'}
+                                        : 'Önceki Sistemden Kalan Hesap Başvuruları'}
                         </CardTitle>
                         {(activeTab === 'visitors' || activeTab === 'registrations' || activeTab === 'education') && (
                             <div className="flex items-center space-x-2 w-full md:w-auto">
@@ -420,7 +412,7 @@ export function AdminVisitors() {
                                                         <div className="flex space-x-2">
                                                             {item.status !== 'CONVERTED' ? (
                                                                 <>
-                                                                    {activeTab === 'visitors' && (
+                                                                    {activeTab === 'visitors' && legacyActions && (
                                                                         <Button size="sm" onClick={() => {
                                                                             setSelectedVisitorForGroup(item);
                                                                             setIsGroupModalOpen(true);
@@ -436,13 +428,13 @@ export function AdminVisitors() {
                                                                     <Button size="sm" variant="outline" className="text-blue-600 border-blue-200 hover:bg-blue-50" onClick={() => setSelectedVisitorDetails(item)}>
                                                                         <FileText className="w-4 h-4 mr-1" /> Detayları Gör
                                                                     </Button>
-                                                                    <Button size="sm" variant="outline" className="text-red-600 border-red-200 hover:bg-red-50" onClick={() => {
+                                                                    {(activeTab !== 'visitors' || legacyActions) && <Button size="sm" variant="outline" className="text-red-600 border-red-200 hover:bg-red-50" onClick={() => {
                                                                         if (confirm('Başvuruyu silmek istediğinize emin misiniz?')) {
                                                                             handleVisitorStatusChange(item.id, 'REJECTED');
                                                                         }
                                                                     }}>
                                                                         <XCircle className="w-4 h-4 mr-1" /> Sil
-                                                                    </Button>
+                                                                    </Button>}
                                                                 </>
                                                             ) : (
                                                                 <span className="text-green-600 text-xs font-medium bg-green-50 px-2 py-1 rounded">Onaylandı</span>
@@ -450,9 +442,9 @@ export function AdminVisitors() {
                                                         </div>
                                                     ) : (
                                                         <div className="flex space-x-2">
-                                                            <Button size="sm" onClick={() => handleApproveMember(item)} className="bg-green-600 hover:bg-green-700 text-white">
+                                                            {legacyActions && <Button size="sm" onClick={() => handleApproveMember(item)} className="bg-green-600 hover:bg-green-700 text-white">
                                                                 <CheckCircle className="w-4 h-4 mr-1" /> Onayla
-                                                            </Button>
+                                                            </Button>}
                                                             <Button size="sm" variant="outline" onClick={() => setSelectedApplication(item)}>
                                                                 <FileText className="w-4 h-4 mr-1" /> İncele
                                                             </Button>
@@ -522,21 +514,13 @@ export function AdminVisitors() {
                                 </p>
                             </div>
 
-                            <div className="bg-gray-50 p-3 rounded-md border border-gray-200 text-sm">
-                                <h4 className="font-medium text-gray-700 mb-2">Onay Durumları</h4>
-                                <ul className="space-y-1 text-gray-600">
-                                    <li className="flex items-center"><CheckCircle className="w-3 h-3 text-green-500 mr-2" /> Üyelik Sözleşmesi: Kabul Edildi</li>
-                                    <li className="flex items-center"><CheckCircle className="w-3 h-3 text-green-500 mr-2" /> KVKK Aydınlatma Metni: Okundu/Onaylandı</li>
-                                    <li className="flex items-center"><CheckCircle className="w-3 h-3 text-green-500 mr-2" /> Açık Rıza Metni: Onaylandı</li>
-                                </ul>
-                            </div>
                         </div>
 
                         <div className="mt-6 flex justify-end space-x-3 pt-4 border-t">
                             <Button variant="outline" onClick={() => setSelectedApplication(null)}>Kapat</Button>
-                            <Button className="bg-green-600 hover:bg-green-700 text-white" onClick={() => { handleApproveMember(selectedApplication); setSelectedApplication(null); }}>
+                            {legacyActions && <Button className="bg-green-600 hover:bg-green-700 text-white" onClick={() => { handleApproveMember(selectedApplication); setSelectedApplication(null); }}>
                                 <CheckCircle className="w-4 h-4 mr-2" /> Başvuruyu Onayla
-                            </Button>
+                            </Button>}
                         </div>
                     </div>
                 </div>

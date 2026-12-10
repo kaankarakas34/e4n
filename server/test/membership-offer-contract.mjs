@@ -320,7 +320,7 @@ try {
   const submitIntro = actor => call('POST', introRequestPath, actor.id);
   const oldAccount = await createUser('Pre-pilot account without a group', 'Historical fixture');
   await pool.query("UPDATE users SET created_at=now()-interval '2 days' WHERE id=$1", [oldAccount.id]);
-  assert.equal((await offerState(oldAccount)).introRequest, undefined);
+  assert.deepEqual((await offerState(oldAccount)).introRequest, { requestedAt: null });
   const accessPath = '/membership/offer?view=activity-access';
   const activityAccess = actor => expectStatus(call('GET', accessPath, actor.id), 200);
   assert.deepEqual(await activityAccess(first), { mode: 'offer', allowed: false });
@@ -347,7 +347,10 @@ try {
   }
   await expectStatus(call('GET', '/groups/' + group + '/referrals', first.id), 403);
   await expectStatus(call('GET', '/groups/' + group + '/referrals', chair.id), 200);
-  await expectStatus(submitIntro(oldAccount), 403);
+  // An account older than the pilot can ask for an introduction; remove it again so later queue counts stay exact.
+  await expectStatus(submitIntro(oldAccount), 200);
+  const { rows: [oldRequest] } = await pool.query('DELETE FROM membership_intro_requests WHERE user_id=$1 RETURNING id', [oldAccount.id]);
+  await pool.query("DELETE FROM notifications WHERE action_url LIKE '%' || $1 || '%'", [oldRequest.id]);
   await expectStatus(submitIntro(previous), 403);
   await expectStatus(submitIntro(admin), 403);
   await expectStatus(call('GET', introQueuePath, chair.id), 403);

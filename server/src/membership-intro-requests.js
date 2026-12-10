@@ -2,7 +2,9 @@ import { groupError, isUuid } from './group-capacity.js';
 import { getMembershipReferral, recordMembershipReferral, resolveReferrer } from './membership-referrals.js';
 import { kabumiAppointmentsEnabled } from './kabumi-webhook.js';
 
-export const candidateAccountFilter = `u.created_at >= $2 AND u.role='MEMBER'
+// Grubu olmayan eski hesaplar da adaydır (ürün kararı, 10 Aralık 2026): hesap yaşı sorulmaz.
+// $2 (pilot başlangıcı) çağıranların parametre sırası bozulmasın diye sorguda kalır.
+export const candidateAccountFilter = `$2::timestamptz IS NOT NULL AND u.role='MEMBER'
   AND u.account_status IN ('ACTIVE','UNSUBSCRIBED','PENDING')`;
 
 const awaitingVisit = `NOT EXISTS (

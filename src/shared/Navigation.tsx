@@ -24,6 +24,8 @@ import {
 } from 'lucide-react';
 import { useNotificationStore } from '../stores/notificationStore';
 import { useEffect } from 'react';
+import { api } from '../api/api';
+import { introPending } from '../utils/introGate';
 
 export function Navigation({ showMemberActivities }: { showMemberActivities: boolean }) {
   const location = useLocation();
@@ -44,9 +46,21 @@ export function Navigation({ showMemberActivities }: { showMemberActivities: boo
     { name: 'Dashboard', href: '/dashboard', icon: Home },
   ];
 
+  // Tanışma onaylanmadan "Üyelik İşlemleri" gösterilmez. Durum okunana kadar da gizli kalır.
+  const [membershipOpen, setMembershipOpen] = useState(false);
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    let current = true;
+    api.getMembershipOffer()
+      .then(state => { if (current) setMembershipOpen(!(state.mode === 'offer' && introPending(state))); })
+      .catch(() => { if (current) setMembershipOpen(true); });
+    return () => { current = false; };
+  }, [userId, location.pathname]);
+
   const commonNavigation = [
     ...(showMemberActivities ? [{ name: 'Aktiviteler', href: '/activities', icon: Zap }] : []),
-    { name: 'Üyelik İşlemleri', href: '/membership', icon: CreditCard },
+    ...(membershipOpen ? [{ name: 'Üyelik İşlemleri', href: '/membership', icon: CreditCard }] : []),
   ];
 
   let navigation = [];

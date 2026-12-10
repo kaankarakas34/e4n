@@ -6,6 +6,9 @@ import { MembershipIntroTasks } from './MembershipIntroTasks';
 import { MembershipVisitTasks } from './MembershipVisitTasks';
 import { OrientationReviewTasks } from './OrientationReview';
 import { membershipEntryReferral } from '../utils/membershipEntry';
+import { introPending } from '../utils/introGate';
+import { CandidateDiscovery } from './CandidateDiscovery';
+import { useAuthStore } from '../stores/authStore';
 
 type CandidateOffer = Extract<MembershipOfferState, { mode: 'offer' }>;
 const visitDate = new Intl.DateTimeFormat('tr-TR', {
@@ -66,17 +69,9 @@ function nextStep({ offer, visitRight, offerClosed, introRequest, blockedPayment
       detail: visitDate.format(new Date(startsAt)) + ' – ' + visitDate.format(new Date(endsAt)) + ' · İstanbul saati · Yerel deneme',
     };
   }
-  if (!visitRight && introRequest?.requestedAt) return {
-    title: 'Tanışma isteğiniz kaydedildi',
-    detail: 'Tanışma görüşmesi ve ziyaret hakkı için yönetimin bilgilendirmesini bekleyin.',
-  };
-  if (!visitRight && introRequest) return {
-    title: 'Tanışma isteği gönderin',
-    detail: 'İsteğiniz yönetimin listesine düşer. Tanışma görüşmesinden sonra grup ziyareti için yönlendirilirsiniz.',
-  };
   if (!visitRight) return {
-    title: 'Tanışma ve ziyaret hakkı bekleniyor',
-    detail: 'Grup başkanı veya admin tanışmayı doğrulayıp ziyaret hakkı açtığında grup toplantısının tarihini seçebilirsiniz.',
+    title: 'İlk adımınız: tanışma görüşmesi',
+    detail: 'Size uygun saati takvimden seçin. Görüşmeyi yapıp yönetim onayladığında üyelik işlemleriniz açılır.',
   };
   if (visitRight.visit_status === 'ATTENDED') return {
     title: 'Grup başkanının kararı bekleniyor',
@@ -112,27 +107,37 @@ export function CandidateDashboard({ name, state, onRefresh }: {
   const [searchParams] = useSearchParams();
   const step = nextStep(state);
   const group = state.blockedPayment?.groupName ?? state.pendingPayment?.groupName ?? state.offer?.group_name ?? state.visitRight?.group_name;
-  const canRequest = !state.blockedPayment && !state.pendingPayment && !state.offer && !state.offerClosed
-    && !state.visitRight && state.introRequest?.requestedAt === null;
+  const locked = introPending(state);
+  const email = useAuthStore(store => store.user?.email);
+  const appointment = state.introRequest?.kabumiAppointment;
+  const booked = appointment?.status === 'confirmed';
+  const [calendar, setCalendar] = useState(false);
 
-  async function requestIntroduction() {
+  // Takvimi açarken tanışma isteği de kaydedilir: yönetim adayı listesinde görür,
+  // Kabumi'den gelen randevu aynı e-posta ile bu isteğe bağlanır.
+  async function openCalendar() {
     setBusy(true);
     setError(false);
     try {
-      await api.requestMembershipIntroduction(membershipEntryReferral(searchParams));
-      onRefresh();
+      if (state.introRequest?.requestedAt === null) {
+        await api.requestMembershipIntroduction(membershipEntryReferral(searchParams));
+      }
+      setCalendar(true);
     } catch {
       setError(true);
     } finally {
       setBusy(false);
     }
   }
+  // Ad ve e-posta adresin # kısmında gider; bu kısım sunucu kayıtlarına düşmez.
+  const calendarUrl = 'https://kabumi.co/e4n#' + new URLSearchParams({ ad: name, eposta: email ?? '' }).toString();
 
   return <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
     <header>
       <h1 className="text-3xl font-bold tracking-tight text-gray-900">Hoş geldiniz, {name}</h1>
     </header>
-    <section className="rounded-xl border border-gray-200 bg-white px-5 py-6 sm:p-7" aria-label="Üyelik durumunuz">
+    <section className={'rounded-xl border px-5 py-6 sm:p-7 ' + (locked ? 'border-amber-300 bg-amber-50' : 'border-gray-200 bg-white')}
+      aria-label="Üyelik durumunuz">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-xl space-y-2">
           {group && <p className="text-sm font-medium text-gray-600">{group}</p>}
@@ -143,22 +148,26 @@ export function CandidateDashboard({ name, state, onRefresh }: {
           {step.action && <Link className="inline-flex min-h-10 items-center font-semibold text-indigo-700 underline" to="/membership">
             {step.action}
           </Link>}
-          {canRequest && <Button disabled={busy} onClick={requestIntroduction}>
-            {busy ? 'İstek kaydediliyor…' : 'Tanışma isteği gönder'}
+          {locked && !booked && !calendar && <Button disabled={busy} onClick={openCalendar}>
+            {busy ? 'Takvim açılıyor…' : 'Tanışma saatini seç'}
           </Button>}
-          {error && <p role="alert" className="text-sm text-red-800">Tanışma isteği kaydedilemedi. Durumu yenileyip tekrar deneyin.</p>}
+          {locked && booked && <p className="text-sm text-gray-700">Saati değiştirmek veya iptal etmek için davet e-postanızı kullanın.</p>}
+          {error && <p role="alert" className="text-sm text-red-800">Takvim açılamadı. Durumu yenileyip tekrar deneyin.</p>}
         </div>
         <Button variant="outline" disabled={busy} onClick={onRefresh}>Durumu yenile</Button>
       </div>
+      {locked && calendar && <div className="mt-5">
+        <iframe src={calendarUrl} title="Tanışma görüşmesi takvimi"
+          className="h-[760px] w-full rounded-xl border border-gray-200 bg-white" />
+        <p className="mt-2 text-sm text-gray-700">
+          Saati seçtikten sonra “Durumu yenile”ye basın. Takvim görünmüyorsa{' '}
+          <a className="font-semibold underline" href={calendarUrl} target="_blank" rel="noreferrer">yeni sekmede açın</a>.
+        </p>
+      </div>}
     </section>
     <MembershipVisitTasks />
     <MembershipIntroTasks />
     <OrientationReviewTasks />
-    <nav aria-label="E4N’yi keşfet" className="flex flex-wrap gap-x-6 gap-y-2 border-t border-gray-200 pt-4">
-      <Link className="py-2 font-medium text-indigo-700 underline" to="/e4n-nedir">E4N nedir?</Link>
-      <Link className="py-2 font-medium text-indigo-700 underline" to="/etkinlikler">Herkese açık etkinlikler</Link>
-      <Link className="py-2 font-medium text-indigo-700 underline" to="/topluluklarimiz">Toplulukları keşfet</Link>
-      <Link className="py-2 font-medium text-indigo-700 underline" to="/rehber">Çalışma rehberi</Link>
-    </nav>
+    <CandidateDiscovery locked={locked} />
   </main>;
 }

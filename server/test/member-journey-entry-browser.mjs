@@ -103,10 +103,10 @@ try {
 
   await page.goto(web + '/ziyaretci-basvurusu?refId=' + sponsor.id);
   await page.waitForURL(web + '/dashboard?refId=' + sponsor.id);
-  await page.getByRole('button', { name: 'Tanışma isteği gönder', exact: true }).click();
-  await page.getByText('Tanışma isteğiniz kaydedildi', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Tanışma saatini seç', exact: true }).click();
+  await page.getByTitle('Tanışma görüşmesi takvimi').waitFor();
   await page.reload();
-  await page.getByText('Tanışma isteğiniz kaydedildi', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Tanışma saatini seç', exact: true }).waitFor();
 
   const { rows } = await pool.query(`
     SELECT u.id,s.value,r.id AS request_id
@@ -140,9 +140,9 @@ try {
     throw new Error('Unexpected existing-account destination ' + page.url(), { cause: error });
   });
   const introCommand = page.waitForRequest(request => request.url().endsWith('/api/membership/intro-request'));
-  await page.getByRole('button', { name: 'Tanışma isteği gönder', exact: true }).click();
+  await page.getByRole('button', { name: 'Tanışma saatini seç', exact: true }).click();
   assert.deepEqual((await introCommand).postDataJSON(), { ref: sponsor.id });
-  await page.getByText('Tanışma isteğiniz kaydedildi', { exact: true }).waitFor();
+  await page.getByTitle('Tanışma görüşmesi takvimi').waitFor();
   const { rows: [attribution] } = await pool.query(`
     SELECT s.value FROM users u
     JOIN system_settings s ON s.key='membership_referral:'||u.id::text WHERE u.email=$1

@@ -31,9 +31,9 @@ export function installGroupSettings(app, { pool, authenticateToken }) {
       const id = create ? req.body?.id ?? randomUUID() : req.params.id;
       if (!uuid(id) || (!create && req.body?.id !== undefined && req.body.id !== id)) throw fail(400,'Grup kimliği geçersiz.');
       client = await pool.connect(); await client.query('BEGIN');
-      const owner = (await client.query('SELECT role FROM users WHERE id=$1 FOR SHARE',[req.user.id])).rows[0];
+      const owner = (await client.query('SELECT role,account_status FROM users WHERE id=$1 FOR SHARE',[req.user.id])).rows[0];
       if (!owner) throw fail(401,'Kullanıcı bulunamadı.');
-      if (owner.role !== 'ADMIN') throw fail(403,'Yönetici erişimi gerekli.');
+      if (owner.role !== 'ADMIN' || owner.account_status !== 'ACTIVE') throw fail(403,'Yönetici erişimi gerekli.');
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text,0))',[id]);
       const old = (await client.query('SELECT * FROM groups WHERE id=$1 FOR UPDATE',[id])).rows[0];
       if (!create && !old) throw fail(404,'Grup bulunamadı.');

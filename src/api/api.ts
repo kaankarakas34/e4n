@@ -1086,6 +1086,10 @@ export const api = {
   async assignRole(userId: string, role: string, groupTitle?: string, contextId?: string, type?: 'GROUP' | 'POWER_TEAM') {
     return await request('/admin/assign-role', { method: 'POST', body: JSON.stringify({ userId, role, groupTitle, contextId, type }) });
   },
+  async assignGroupResponsibility(groupId: string, userId: string, groupTitle: string, expectedUserId: string | null) {
+    return await request(`/groups/${groupId}/responsibilities`, { method: 'PUT',
+      body: JSON.stringify({ userId, groupTitle, expectedUserId }) });
+  },
   async assignGroupCoordinator(ownerId: string, groupId: string, userId: string, expectedUserId: string | null) {
     const result = await request('/admin/groups/' + encodeURIComponent(groupId) + '/one-to-one-coordinator', {
       method: 'PUT', body: JSON.stringify({ userId, expectedUserId }),

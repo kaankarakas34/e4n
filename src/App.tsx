@@ -130,10 +130,11 @@ const ProtectedLayout = () => {
   const [result, setResult] = useState<{ scope: string; access: ActivityAccess } | null>(null);
   const ownerId = user?.id;
   const isAdmin = user?.role === 'ADMIN';
+  const isAdminPath = /^\/admin(?:\/|$)/i.test(pathname);
   const scope = JSON.stringify([ownerId, token, pathname, revision]);
 
   useEffect(() => {
-    if (!ownerId || !token || isAdmin) return;
+    if (!ownerId || !token || isAdmin || isAdminPath) return;
     let current = true;
     api.getMembershipActivityAccess(ownerId).then(allowed => {
       if (current) setResult({ scope, access: allowed ? 'allowed' : 'denied' });
@@ -141,11 +142,12 @@ const ProtectedLayout = () => {
       if (current) setResult({ scope, access: 'error' });
     });
     return () => { current = false; };
-  }, [ownerId, token, scope, isAdmin]);
+  }, [ownerId, token, scope, isAdmin, isAdminPath]);
 
   const access = isAdmin ? 'allowed' : result?.scope === scope ? result.access : 'loading';
   const retry = () => setRevision(value => value + 1);
   if (!user) return <Navigate to="/auth/login" replace />;
+  if (isAdminPath && !isAdmin) return <Navigate to="/dashboard" replace />;
 
   // Check for payment status - DISABLED FOR NOW
   /*

@@ -17,6 +17,59 @@ export async function clearGroupPresident(client,groupId,userId,preserveOther=fa
 }
 
 export function installGroupPresidency(app,{pool,authenticateToken}){
+  app.put('/api/groups/:id/responsibilities', authenticateToken, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    if (!isUuid(req.user.id)) return res.sendStatus(401);
+    const groupId = req.params.id;
+    const { userId, groupTitle, expectedUserId } = req.body ?? {};
+    const scopedTitles = ['MEMBERSHIP_PRESIDENT', 'VISITOR_PRESIDENT', 'EDUCATION_COORD', 'EVENT_COORDINATOR'];
+    if (!isUuid(groupId) || !isUuid(userId) || (expectedUserId !== null && !isUuid(expectedUserId))
+      || !scopedTitles.includes(groupTitle) || Object.keys(req.query).length
+      || Object.keys(req.body).some(key => !['userId', 'groupTitle', 'expectedUserId'].includes(key))) {
+      return res.status(400).json({ error: 'Geçersiz grup görevi ataması.' });
+    }
+    const targetId = userId.toLowerCase();
+    let client;
+    try {
+      client = await pool.connect();
+      await beginGroupMutation(client);
+      const chair = await client.query(`SELECT 1 FROM group_members gm
+        JOIN users u ON u.id=gm.user_id AND u.account_status='ACTIVE'
+        JOIN groups g ON g.id=gm.group_id AND g.status='ACTIVE'
+        WHERE gm.group_id=$1 AND gm.user_id=$2 AND gm.role='PRESIDENT' AND gm.status='ACTIVE'
+        FOR UPDATE OF gm,u,g`, [groupId, req.user.id]);
+      if (!chair.rowCount) throw groupError('FORBIDDEN', 'Bu grubun aktif başkanı görev atayabilir.', 403);
+      const { rows: holders } = await client.query(`SELECT u.id FROM group_members gm
+        JOIN users u ON u.id=gm.user_id AND u.group_title=$2
+        WHERE gm.group_id=$1 AND gm.status='ACTIVE' FOR UPDATE OF gm,u`, [groupId, groupTitle]);
+      if (holders.length > 1) throw groupError('GROUP_ROLE_AMBIGUOUS', 'Bu görev için birden fazla kayıt bulunuyor.');
+      const currentId = holders[0]?.id ?? null;
+      const { rows: [target] } = await client.query(`SELECT u.role,u.group_title,u.account_status,gm.role AS group_role
+        FROM group_members gm JOIN users u ON u.id=gm.user_id
+        WHERE gm.group_id=$1 AND gm.user_id=$2 AND gm.status='ACTIVE' FOR UPDATE OF gm,u`, [groupId, targetId]);
+      if (target?.account_status !== 'ACTIVE' || target.role !== 'MEMBER' || target.group_role !== 'MEMBER'
+        || (target.group_title && target.group_title !== groupTitle)) {
+        throw groupError('GROUP_MEMBER_REQUIRED', 'Bu grupta farklı görevi bulunmayan aktif bir üye seçin.', 400);
+      }
+      const otherGroup = await client.query(`SELECT 1 FROM group_members WHERE user_id=ANY($1::uuid[])
+        AND group_id<>$2 AND status='ACTIVE' LIMIT 1`, [[targetId, currentId].filter(Boolean), groupId]);
+      if (otherGroup.rowCount) throw groupError('OTHER_GROUP_ROLE', 'Birden fazla aktif grubu olan üyelerin görevini admin inceler.');
+      if (currentId !== targetId) {
+        if (currentId !== (expectedUserId?.toLowerCase() ?? null)) {
+          throw groupError('ROLE_CHANGED', 'Görev ataması değişti. Listeyi yenileyin.');
+        }
+        await setMembershipOperationContext(client, req.user.id, 'ROLE_ASSIGNMENT');
+        if (currentId) await client.query('UPDATE users SET group_title=NULL WHERE id=$1 AND group_title=$2', [currentId, groupTitle]);
+        await client.query('UPDATE users SET group_title=$2 WHERE id=$1', [targetId, groupTitle]);
+      }
+      await client.query('COMMIT');
+      res.json({ success: true, groupId, userId: targetId, groupTitle });
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => {});
+      sendGroupMutationError(res, error);
+    } finally { client?.release(); }
+  });
+
   app.put('/api/admin/groups/:id/one-to-one-coordinator', authenticateToken, async (req, res) => {
     res.set('Cache-Control','private, no-store');
     const groupId = req.params.id;

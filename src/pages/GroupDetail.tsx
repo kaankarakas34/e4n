@@ -134,10 +134,24 @@ export function GroupDetail() {
         { title: 'Etkinlik Koordinatörü', role: 'MEMBER', group_title: 'EVENT_COORDINATOR', icon: Users, desc: 'Etkinlikleri düzenler.', color: 'blue' },
     ];
     const displayRoles = allRoles;
+    const groupChairTitles = ['MEMBERSHIP_PRESIDENT', 'VISITOR_PRESIDENT', 'EDUCATION_COORD', 'EVENT_COORDINATOR'];
 
-    // ...
-
-
+    async function assignResponsibility(selectedUser: { id: string; name: string }) {
+        if (!id || !targetRoleDef || !confirm(`${selectedUser.name} kişisini ${targetRoleDef.title} olarak atamak istiyor musunuz?`)) return;
+        try {
+            if (isAdminView) {
+                if (currentAssignee) await api.assignRole(currentAssignee.id, 'MEMBER', '', id, 'GROUP');
+                await api.assignRole(selectedUser.id, targetRoleDef.role, targetRoleDef.group_title, id, 'GROUP');
+            } else {
+                await api.assignGroupResponsibility(id, selectedUser.id, targetRoleDef.group_title, currentAssignee?.id ?? null);
+            }
+            setMembers((await api.getGroupMembers(id)) || []);
+            setAssignModalOpen(false);
+            alert('Atama başarıyla yapıldı.');
+        } catch (error) {
+            alert(error instanceof Error ? error.message : 'Görev atanamadı.');
+        }
+    }
 
     return (
         <div className="min-h-screen bg-gray-50">
@@ -583,7 +597,7 @@ export function GroupDetail() {
                                                     )}
                                                 </div>
 
-                                                {(user?.role === 'ADMIN' || isGroupPresident) && (
+                                                {(isAdminView || (isGroupPresident && groupChairTitles.includes(roleDef.group_title))) && (
                                                     <div className="mt-2">
                                                         <Button
                                                             size="sm"
@@ -957,45 +971,21 @@ export function GroupDetail() {
 
                             <div className="mb-6">
                                 <label className="block text-sm font-medium text-gray-700 mb-1">Üye Ara</label>
-                                <UserSelect
+                                {isAdminView ? <UserSelect
                                     placeholder="İsim ile üye ara..."
                                     className="w-full"
-                                    onSelect={async (selectedUser) => {
-                                        if (confirm(`${selectedUser.name} kişisini ${targetRoleDef?.title} olarak atamak istiyor musunuz?`)) {
-                                            try {
-                                                // Demote current if exists (Swap)
-                                                if (currentAssignee) {
-                                                    await api.assignRole(
-                                                        currentAssignee.id,
-                                                        'MEMBER', // Demote to plain Member
-                                                        '',       // Clear group_title (empty string or null)
-                                                        id,
-                                                        'GROUP'
-                                                    );
-                                                }
-
-                                                // Promote new
-                                                await api.assignRole(
-                                                    selectedUser.id,
-                                                    targetRoleDef.role,
-                                                    targetRoleDef.group_title,
-                                                    id,
-                                                    'GROUP'
-                                                );
-
-                                                // Refresh
-                                                {
-                                                    const groupMembers = (await api.getGroupMembers(id!)) || [];
-                                                    setMembers(groupMembers);
-                                                }
-                                                setAssignModalOpen(false);
-                                                alert('Atama başarıyla yapıldı.');
-                                            } catch (err: any) {
-                                                alert('Hata: ' + err.message);
-                                            }
-                                        }
-                                    }}
-                                />
+                                    onSelect={assignResponsibility}
+                                /> : <select aria-label="Aktif grup üyesi" value="" className="w-full rounded border p-2"
+                                    onChange={event => {
+                                        const selected = members.find(member => member.id === event.target.value);
+                                        if (selected) void assignResponsibility({ id: selected.id, name: selected.full_name });
+                                    }}>
+                                    <option value="">Aktif grup üyesi seçin</option>
+                                    {members.filter(member => member.status === 'ACTIVE' && member.role === 'MEMBER' &&
+                                        (!member.group_title || member.group_title === targetRoleDef?.group_title)).map(member => (
+                                        <option key={member.id} value={member.id}>{member.full_name}</option>
+                                    ))}
+                                </select>}
                             </div>
 
                             <div className="flex justify-end">

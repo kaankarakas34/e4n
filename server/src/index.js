@@ -129,13 +129,6 @@ const upload = multer({ storage: storage });
 // Connection Configuration for Database (Local Docker or Supabase)
 import pool from './config/db.js';
 
-app.use(async (req, _res, next) => {
-  if (req.url && req.url.startsWith('/api/')) {
-    await ensureDiamondScheduleSynced(pool);
-  }
-  next();
-});
-
 // Debug Logging for Connection (Safe)
 try {
   const connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
@@ -249,6 +242,13 @@ installKabumiWebhook(app, { pool });
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(retiredGuildRequest);
+app.use('/api/admin', authenticateToken, requireActiveAdmin);
+app.use(async (req, _res, next) => {
+  if (req.url && req.url.startsWith('/api/')) {
+    await ensureDiamondScheduleSynced(pool);
+  }
+  next();
+});
 app.use('/api/admin', adminRoutes);
 // app.use('/api/payment', paymentRoutes);
 
@@ -321,7 +321,7 @@ installBusinessProfile(app,{pool,authenticateToken});
 app.get('/api/reports/score-ledger', authenticateToken, async (req, res) => {
   try {
     const targetUserId = req.query.userId || req.user.id;
-    if (targetUserId !== req.user.id && req.user.role !== 'ADMIN') {
+    if (targetUserId !== req.user.id && !await isCurrentAdmin(req.user)) {
       return res.status(403).json({ error: 'Bu üyenin puan defterini görüntüleme yetkiniz yok' });
     }
     const ledger = await getScoreLedger(targetUserId, {
@@ -338,7 +338,7 @@ app.get('/api/reports/score-ledger', authenticateToken, async (req, res) => {
 app.get('/api/reports/score-reconciliation', authenticateToken, async (req, res) => {
   try {
     const targetUserId = req.query.userId || req.user.id;
-    if (targetUserId !== req.user.id && req.user.role !== 'ADMIN') {
+    if (targetUserId !== req.user.id && !await isCurrentAdmin(req.user)) {
       return res.status(403).json({ error: 'Bu üyenin puan uzlaşmasını görüntüleme yetkiniz yok' });
     }
     const report = await reconcileUserScore(targetUserId);
@@ -361,7 +361,7 @@ app.get('/api/reports/monthly-scores', authenticateToken, async (req, res) => {
   }
 });
 
-app.post('/api/reports/finalize-period', authenticateToken, async (req, res) => {
+app.post('/api/reports/finalize-period', authenticateToken, requireActiveAdmin, async (req, res) => {
   try {
     if (req.user.role !== 'ADMIN') {
       return res.status(403).json({ error: 'Dönem kesinleştirme işlemi için yönetici yetkisi gereklidir' });
@@ -377,7 +377,7 @@ app.post('/api/reports/finalize-period', authenticateToken, async (req, res) => 
   }
 });
 
-app.post('/api/reports/score-adjustment', authenticateToken, async (req, res) => {
+app.post('/api/reports/score-adjustment', authenticateToken, requireActiveAdmin, async (req, res) => {
   try {
     if (req.user.role !== 'ADMIN') {
       return res.status(403).json({ error: 'Puan düzeltme işlemi için yönetici yetkisi gereklidir' });
@@ -402,7 +402,7 @@ app.post('/api/reports/score-adjustment', authenticateToken, async (req, res) =>
 app.get('/api/reports/scorecard/:userId', authenticateToken, async (req, res) => {
   try {
     const targetUserId = req.params.userId === 'me' ? req.user.id : req.params.userId;
-    if (targetUserId !== req.user.id && req.user.role !== 'ADMIN') {
+    if (targetUserId !== req.user.id && !await isCurrentAdmin(req.user)) {
       return res.status(403).json({ error: 'Bu üyenin karnesini görüntüleme yetkiniz yok' });
     }
     const scorecard = await getMemberScorecard(targetUserId);
@@ -413,7 +413,7 @@ app.get('/api/reports/scorecard/:userId', authenticateToken, async (req, res) =>
   }
 });
 
-app.get('/api/reports/low-score-evaluations', authenticateToken, async (req, res) => {
+app.get('/api/reports/low-score-evaluations', authenticateToken, requireActiveAdmin, async (req, res) => {
   try {
     if (req.user.role !== 'ADMIN') {
       return res.status(403).json({ error: 'Yalnızca yöneticiler çıkarma önizlemesi yapabilir' });
@@ -434,7 +434,7 @@ app.get('/api/reports/low-score-evaluations', authenticateToken, async (req, res
   }
 });
 
-app.post('/api/reports/apply-low-score-removals', authenticateToken, async (req, res) => {
+app.post('/api/reports/apply-low-score-removals', authenticateToken, requireActiveAdmin, async (req, res) => {
   try {
     if (req.user.role !== 'ADMIN') {
       return res.status(403).json({ error: 'Yalnızca yöneticiler puana bağlı çıkarma işlemini çalıştırabilir' });
@@ -555,6 +555,22 @@ function authenticateToken(req, res, next) {
   }
 }
 
+async function isCurrentAdmin(user, client = pool) {
+  if (user?.role !== 'ADMIN' || !isUuid(user.id)) return false;
+  const { rowCount } = await client.query("SELECT 1 FROM users WHERE id=$1 AND role='ADMIN' AND account_status='ACTIVE'", [user.id]);
+  return rowCount > 0;
+}
+
+async function requireActiveAdmin(req, res, next) {
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    if (!await isCurrentAdmin(req.user)) return res.status(403).json({ error: 'Aktif yönetici hesabı gerekli.' });
+  } catch {
+    return res.sendStatus(503);
+  }
+  next();
+}
+
 /* --- AUTH ENDPOINTS --- */
 
 installNormalRegistration(app,{pool,authLimiter});
@@ -624,7 +640,7 @@ app.post('/api/auth/create-password', authLimiter, async (req, res) => {
 installSelfProfile(app,{pool,authenticateToken});
 
 // Update User (Admin)
-app.put('/api/users/:id', authenticateToken, async (req, res) => {
+app.put('/api/users/:id', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.sendStatus(403);
 
   const { id } = req.params;
@@ -777,7 +793,7 @@ app.get('/api/professions', (req, res, next) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/professions', authenticateToken, async (req, res) => {
+app.post('/api/professions', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.sendStatus(403);
   const { name, category, status } = req.body;
   if (status != null && (typeof status !== 'string' || !status.trim() || status.length > 20)) {
@@ -792,7 +808,7 @@ app.post('/api/professions', authenticateToken, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.put('/api/professions/:id', authenticateToken, async (req, res) => {
+app.put('/api/professions/:id', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.sendStatus(403);
   const { name, category, status } = req.body;
   if (status != null && (typeof status !== 'string' || !status.trim() || status.length > 20)) {
@@ -808,7 +824,7 @@ app.put('/api/professions/:id', authenticateToken, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.delete('/api/professions/:id', authenticateToken, async (req, res) => {
+app.delete('/api/professions/:id', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.sendStatus(403);
   try {
     const { rowCount } = await pool.query("DELETE FROM professions WHERE id = $1", [req.params.id]);
@@ -997,7 +1013,7 @@ app.get('/api/visitors', authenticateToken, async (req, res) => {
 });
 
 // Convert Visitor to Member
-app.post('/api/visitors/:id/convert',authenticateToken,async(req,res)=>{
+app.post('/api/visitors/:id/convert',authenticateToken, requireActiveAdmin, async(req,res)=>{
  res.set('Cache-Control','private, no-store');let client;
  try{
   if(!isUuid(req.params.id)||Object.keys(req.query).length||Object.keys(req.body||{}).some(k=>!['company','tax_number','tax_office','billing_address'].includes(k)))throw groupError('INVALID_INPUT','Geçersiz şirket bilgileri.',400);
@@ -1962,12 +1978,7 @@ const eventReadUser = req => {
     return typeof claims.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(claims.id) ? claims : null;
   } catch { return null; }
 };
-const eventAdmin = async req => {
-  const claims = eventReadUser(req);
-  if (!claims) return false;
-  const { rows } = await pool.query('SELECT role FROM users WHERE id = $1', [claims.id]);
-  return rows[0]?.role === 'ADMIN';
-};
+const eventAdmin = req => isCurrentAdmin(eventReadUser(req));
 app.get('/api/events', async (req, res) => {
   const { type, group_id, limit, mode } = req.query;
   try {
@@ -2856,7 +2867,7 @@ app.post('/api/visitors/apply', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.get(['/api/admin/public-visitors', '/api/public-visitors'], authenticateToken, async (req, res) => {
+app.get(['/api/admin/public-visitors', '/api/public-visitors'], authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Access denied' });
   try {
     const { rows } = await pool.query(`
@@ -3016,6 +3027,7 @@ app.get('/api/courses/:id', authenticateToken, async (req, res) => {
   try {
     const courseRes = await pool.query('SELECT * FROM courses WHERE id = $1', [req.params.id]);
     if (courseRes.rows.length === 0) return res.status(404).json({ error: 'Course not found' });
+    if (courseRes.rows[0].status !== 'ACTIVE' && !await isCurrentAdmin(req.user)) return res.sendStatus(403);
     
     const lessonsRes = await pool.query('SELECT * FROM lessons WHERE course_id = $1 ORDER BY order_index ASC, created_at ASC', [req.params.id]);
     
@@ -3029,13 +3041,13 @@ app.get('/api/courses/:id', authenticateToken, async (req, res) => {
 // LMS Kurs Listesi (Admin tümünü, Üye aktifleri görür)
 // Members must never receive answer keys; grading happens only in POST /api/lms/exams/:id/attempts.
 const lmsQuestionForMember = ({ correct_answers, correct, ...question }) => question;
-const lmsExamsForViewer = (rows, user) => user.role === 'ADMIN'
+const lmsExamsForViewer = (rows, isAdmin) => isAdmin
   ? rows
   : rows.map(exam => ({ ...exam, questions: (exam.questions || []).map(lmsQuestionForMember) }));
 
 app.get('/api/lms/courses', authenticateToken, async (req, res) => {
   try {
-    const isAdmin = req.user && req.user.role === 'ADMIN';
+    const isAdmin = await isCurrentAdmin(req.user);
     const query = isAdmin
       ? `SELECT c.*, 
                 (SELECT count(*)::int FROM lessons l WHERE l.course_id = c.id) as lesson_count,
@@ -3058,6 +3070,7 @@ app.get('/api/lms/courses/:id', authenticateToken, async (req, res) => {
   try {
     const courseRes = await pool.query('SELECT * FROM courses WHERE id = $1', [req.params.id]);
     if (courseRes.rows.length === 0) return res.status(404).json({ error: 'Course not found' });
+    if (courseRes.rows[0].status !== 'ACTIVE' && !await isCurrentAdmin(req.user)) return res.sendStatus(403);
     
     const lessonsRes = await pool.query('SELECT * FROM lessons WHERE course_id = $1 ORDER BY order_index ASC, created_at ASC', [req.params.id]);
     const examsRes = await pool.query('SELECT * FROM exams WHERE course_id = $1 ORDER BY created_at DESC', [req.params.id]);
@@ -3071,7 +3084,7 @@ app.get('/api/lms/courses/:id', authenticateToken, async (req, res) => {
 });
 
 // LMS Yeni Kurs Oluşturma (Admin)
-app.post('/api/lms/courses', authenticateToken, async (req, res) => {
+app.post('/api/lms/courses', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Admin access required' });
   const { title, description, status = 'ACTIVE', group_id } = req.body;
   if (!title || !title.trim()) return res.status(400).json({ error: 'Kurs başlığı zorunludur' });
@@ -3087,7 +3100,7 @@ app.post('/api/lms/courses', authenticateToken, async (req, res) => {
 });
 
 // LMS Kurs Güncelleme (Admin)
-app.put('/api/lms/courses/:id', authenticateToken, async (req, res) => {
+app.put('/api/lms/courses/:id', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Admin access required' });
   const { title, description, status, group_id } = req.body;
   try {
@@ -3109,7 +3122,7 @@ app.put('/api/lms/courses/:id', authenticateToken, async (req, res) => {
 });
 
 // LMS Kurs Silme (Admin)
-app.delete('/api/lms/courses/:id', authenticateToken, async (req, res) => {
+app.delete('/api/lms/courses/:id', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Admin access required' });
   try {
     const result = await pool.query('DELETE FROM courses WHERE id = $1 RETURNING id', [req.params.id]);
@@ -3129,15 +3142,16 @@ app.get('/api/lms/courses/:id/lessons', authenticateToken, async (req, res) => {
                '[]'::json
              ) as materials
       FROM lessons l
-      WHERE l.course_id = $1
+      JOIN courses c ON c.id = l.course_id
+      WHERE l.course_id = $1 AND ($2::boolean OR c.status = 'ACTIVE')
       ORDER BY l.order_index ASC, l.created_at ASC
-    `, [req.params.id]);
+    `, [req.params.id, await isCurrentAdmin(req.user)]);
     res.json(rows);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // LMS Kursa Ders Ekleme (Admin)
-app.post('/api/lms/courses/:id/lessons', authenticateToken, async (req, res) => {
+app.post('/api/lms/courses/:id/lessons', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Admin access required' });
   const { title, order_index = 0 } = req.body;
   if (!title || !title.trim()) return res.status(400).json({ error: 'Ders başlığı zorunludur' });
@@ -3152,7 +3166,7 @@ app.post('/api/lms/courses/:id/lessons', authenticateToken, async (req, res) => 
 });
 
 // LMS Ders Güncelleme (Admin)
-app.put('/api/lms/lessons/:id', authenticateToken, async (req, res) => {
+app.put('/api/lms/lessons/:id', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Admin access required' });
   const { title, order_index } = req.body;
   try {
@@ -3169,7 +3183,7 @@ app.put('/api/lms/lessons/:id', authenticateToken, async (req, res) => {
 });
 
 // LMS Ders Silme (Admin)
-app.delete('/api/lms/lessons/:id', authenticateToken, async (req, res) => {
+app.delete('/api/lms/lessons/:id', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Admin access required' });
   try {
     const result = await pool.query('DELETE FROM lessons WHERE id = $1 RETURNING id', [req.params.id]);
@@ -3181,13 +3195,15 @@ app.delete('/api/lms/lessons/:id', authenticateToken, async (req, res) => {
 // LMS Derse Ait Materyalleri Listeleme
 app.get('/api/lms/lessons/:id/materials', authenticateToken, async (req, res) => {
   try {
-    const { rows } = await pool.query('SELECT * FROM materials WHERE lesson_id = $1 ORDER BY created_at ASC', [req.params.id]);
+    const { rows } = await pool.query(`SELECT m.* FROM materials m JOIN lessons l ON l.id=m.lesson_id
+      JOIN courses c ON c.id=l.course_id WHERE m.lesson_id=$1 AND ($2::boolean OR c.status='ACTIVE')
+      ORDER BY m.created_at ASC`, [req.params.id, await isCurrentAdmin(req.user)]);
     res.json(rows);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // LMS Derse Materyal Ekleme (Admin)
-app.post('/api/lms/lessons/:id/materials', authenticateToken, async (req, res) => {
+app.post('/api/lms/lessons/:id/materials', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Admin access required' });
   const { type = 'doc', title, url } = req.body;
   if (!title || !title.trim()) return res.status(400).json({ error: 'Materyal başlığı zorunludur' });
@@ -3204,7 +3220,7 @@ app.post('/api/lms/lessons/:id/materials', authenticateToken, async (req, res) =
 });
 
 // LMS Materyal Silme (Admin)
-app.delete('/api/lms/materials/:id', authenticateToken, async (req, res) => {
+app.delete('/api/lms/materials/:id', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Admin access required' });
   try {
     const result = await pool.query('DELETE FROM materials WHERE id = $1 RETURNING id', [req.params.id]);
@@ -3216,13 +3232,18 @@ app.delete('/api/lms/materials/:id', authenticateToken, async (req, res) => {
 // LMS Kursa Kaydolma (Enrollment)
 app.post('/api/lms/courses/:id/enroll', authenticateToken, async (req, res) => {
   try {
+    const isAdmin = await isCurrentAdmin(req.user);
     const { rows } = await pool.query(
       `INSERT INTO enrollments (course_id, user_id)
-       VALUES ($1, $2)
+       SELECT id, $2 FROM courses WHERE id=$1 AND ($3::boolean OR status='ACTIVE')
        ON CONFLICT (course_id, user_id) DO NOTHING
        RETURNING *`,
-      [req.params.id, req.user.id]
+      [req.params.id, req.user.id, isAdmin]
     );
+    if (!rows.length) {
+      const { rowCount } = await pool.query("SELECT 1 FROM courses WHERE id=$1 AND ($2::boolean OR status='ACTIVE')", [req.params.id, isAdmin]);
+      if (!rowCount) return res.status(isAdmin ? 404 : 403).json({ error: 'Bu kurs üyeye açık değil.' });
+    }
     res.json({
       enrolled: true,
       course_id: req.params.id,
@@ -3235,6 +3256,7 @@ app.post('/api/lms/courses/:id/enroll', authenticateToken, async (req, res) => {
 // LMS Sınavları Listeleme
 app.get('/api/lms/exams', authenticateToken, async (req, res) => {
   try {
+    const isAdmin = await isCurrentAdmin(req.user);
     const { rows } = await pool.query(`
       SELECT e.*,
              COALESCE(
@@ -3257,15 +3279,18 @@ app.get('/api/lms/exams', authenticateToken, async (req, res) => {
              (SELECT MAX(score)::int FROM exam_attempts ea WHERE ea.exam_id = e.id AND ea.user_id = $1) as my_best_score,
              (SELECT bool_or(passed) FROM exam_attempts ea WHERE ea.exam_id = e.id AND ea.user_id = $1) as my_passed
       FROM exams e
+      LEFT JOIN courses c ON c.id=e.course_id
+      WHERE $2::boolean OR e.course_id IS NULL OR c.status='ACTIVE'
       ORDER BY e.created_at DESC
-    `, [req.user.id]);
-    res.json(lmsExamsForViewer(rows, req.user));
+    `, [req.user.id, isAdmin]);
+    res.json(lmsExamsForViewer(rows, isAdmin));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // LMS Kursa Bağlı Sınavları Listeleme
 app.get('/api/lms/courses/:id/exams', authenticateToken, async (req, res) => {
   try {
+    const isAdmin = await isCurrentAdmin(req.user);
     const { rows } = await pool.query(`
       SELECT e.*,
              COALESCE(
@@ -3285,29 +3310,31 @@ app.get('/api/lms/courses/:id/exams', authenticateToken, async (req, res) => {
                '[]'::json
              ) as questions
       FROM exams e
-      WHERE e.course_id = $1
+      JOIN courses c ON c.id=e.course_id
+      WHERE e.course_id = $1 AND ($2::boolean OR c.status='ACTIVE')
       ORDER BY e.created_at DESC
-    `, [req.params.id]);
-    res.json(lmsExamsForViewer(rows, req.user));
+    `, [req.params.id, isAdmin]);
+    res.json(lmsExamsForViewer(rows, isAdmin));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // LMS Sınav Sorularını Getirme
 app.get('/api/lms/exams/:id/questions', authenticateToken, async (req, res) => {
   try {
+    const isAdmin = await isCurrentAdmin(req.user);
     const { rows } = await pool.query(`
-      SELECT id, exam_id, type, question_text, question_text as text,
-             options, correct_answers, correct_answers->>0 as correct, score
-      FROM questions
-      WHERE exam_id = $1
-      ORDER BY id ASC
-    `, [req.params.id]);
-    res.json(req.user.role === 'ADMIN' ? rows : rows.map(lmsQuestionForMember));
+      SELECT q.id, q.exam_id, q.type, q.question_text, q.question_text as text,
+             q.options, q.correct_answers, q.correct_answers->>0 as correct, q.score
+      FROM questions q JOIN exams e ON e.id=q.exam_id LEFT JOIN courses c ON c.id=e.course_id
+      WHERE q.exam_id = $1 AND ($2::boolean OR e.course_id IS NULL OR c.status='ACTIVE')
+      ORDER BY q.id ASC
+    `, [req.params.id, isAdmin]);
+    res.json(isAdmin ? rows : rows.map(lmsQuestionForMember));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // LMS Sınav Oluşturma veya Güncelleme (Admin)
-app.post('/api/lms/exams', authenticateToken, async (req, res) => {
+app.post('/api/lms/exams', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Admin access required' });
   const { id, title, duration, duration_minutes, passingScore, pass_score, course_id, questions = [] } = req.body;
   if (!title || !title.trim()) return res.status(400).json({ error: 'Sınav başlığı zorunludur' });
@@ -3393,7 +3420,7 @@ app.post('/api/lms/exams', authenticateToken, async (req, res) => {
 });
 
 // LMS Sınav Silme (Admin)
-app.delete('/api/lms/exams/:id', authenticateToken, async (req, res) => {
+app.delete('/api/lms/exams/:id', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Admin access required' });
   try {
     const result = await pool.query('DELETE FROM exams WHERE id = $1 RETURNING id', [req.params.id]);
@@ -3415,7 +3442,8 @@ app.post('/api/lms/exams/:id/attempts', authenticateToken, async (req, res) => {
   let committed = false;
   try {
     await client.query('BEGIN');
-    const examRes = await client.query('SELECT * FROM exams WHERE id = $1', [examId]);
+    const examRes = await client.query(`SELECT e.* FROM exams e LEFT JOIN courses c ON c.id=e.course_id
+      WHERE e.id=$1 AND ($2::boolean OR e.course_id IS NULL OR c.status='ACTIVE')`, [examId, await isCurrentAdmin(req.user, client)]);
     if (examRes.rows.length === 0) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Exam not found' });
@@ -3536,23 +3564,11 @@ app.post('/api/admin/visitors/:id/send-membership-invite', authenticateToken, as
 app.delete('/api/admin/visitors/:id', authenticateToken, async (req, res) => {
   const { id } = req.params;
   try {
-    // Get visitor to find group_id for auth check
-    const vRes = await pool.query('SELECT group_id FROM visitors WHERE id = $1', [id]);
-    if (vRes.rows.length === 0) return res.status(404).json({ error: 'Visitor not found' });
-    const groupId = vRes.rows[0].group_id;
-
-    // Auth check: ADMIN or PRESIDENT of this group
-    if (req.user.role !== 'ADMIN') {
-      const pRes = await pool.query(
-        "SELECT 1 FROM group_members WHERE group_id = $1 AND user_id = $2 AND role = 'PRESIDENT' AND status = 'ACTIVE'",
-        [groupId, req.user.id]
-      );
-      if (pRes.rows.length === 0) return res.status(403).json({ error: 'Yetkisiz işlem' });
-    }
-
     const removed = await pool.query(`DELETE FROM visitors v WHERE v.id=$1
       AND to_jsonb(v)->>'membership_visit_right_id' IS NULL`, [id]);
     if (!removed.rowCount) {
+      const existing = await pool.query('SELECT 1 FROM visitors WHERE id=$1', [id]);
+      if (!existing.rowCount) return res.status(404).json({ error: 'Visitor not found' });
       return res.status(409).json({ code: 'MEMBERSHIP_VISIT_HISTORY', error: 'Üyelik sürecine bağlı ziyaret geçmişi saklanır.' });
     }
     res.json({ success: true });
@@ -3562,7 +3578,7 @@ app.delete('/api/admin/visitors/:id', authenticateToken, async (req, res) => {
 // --- GROUP MANAGEMENT ENDPOINTS (ADDED) ---
 
 // Delete Group
-app.delete('/api/groups/:id', authenticateToken, async (req,res)=>{
+app.delete('/api/groups/:id', authenticateToken, requireActiveAdmin, async (req,res)=>{
   res.set('Cache-Control','private, no-store');
   if(!isUuid(req.user.id)||!isUuid(req.params.id)||Object.keys(req.query).length||Object.keys(req.body||{}).length)return res.status(400).json({error:'Geçersiz grup silme işlemi.'});
   let client;
@@ -3785,7 +3801,7 @@ app.delete('/api/power-teams/:id/members/:userId',authenticateToken,async(req,re
 // --- SHUFFLE & ROLE MANAGEMENT ---
 
 // Save Shuffle Distribution
-app.post('/api/shuffle/save', authenticateToken, async (req, res) => {
+app.post('/api/shuffle/save', authenticateToken, requireActiveAdmin, async (req, res) => {
   res.set('Cache-Control','private, no-store');
   if (req.user.role !== 'ADMIN') return res.sendStatus(403);
   if(Object.keys(req.query).length)return res.sendStatus(400);
@@ -3881,9 +3897,7 @@ app.post('/api/admin/assign-role', authenticateToken, async (req, res) => {
   try {
     client=await pool.connect();await beginGroupMutation(client);
     if(!(await client.query('SELECT id FROM users WHERE id=$1',[userId])).rows.length)throw groupError('USER_NOT_FOUND','Üye bulunamadı.',404);
-    if(type==='POWER_TEAM'&&contextId)await requirePowerTeamManager(client,req.user.id,contextId);
-    else if(type==='GROUP'&&contextId)await requireGroupManager(client,req.user.id,contextId);
-    else await requireCurrentAdmin(client,req.user.id);
+    await requireCurrentAdmin(client,req.user.id);
     await setMembershipOperationContext(client,req.user.id,'ROLE_ASSIGNMENT');
     if (type === 'POWER_TEAM' && contextId) {
       // 1. Check if member
@@ -3948,7 +3962,7 @@ app.post('/api/admin/assign-role', authenticateToken, async (req, res) => {
 /* --- MEMBERSHIP / SUBSCRIPTION ENDPOINTS --- */
 
 // Get Memberships
-app.get('/api/memberships', authenticateToken, async (req, res) => {
+app.get('/api/memberships', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.sendStatus(403);
   try {
     const { rows } = await pool.query(`
@@ -3983,7 +3997,7 @@ app.get('/api/memberships', authenticateToken, async (req, res) => {
 });
 
 // Create Membership (Start Subscription)
-app.post('/api/memberships', authenticateToken, async (req, res) => {
+app.post('/api/memberships', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.sendStatus(403);
   const { user_id, plan, start_date, payment_amount } = req.body;
 
@@ -4030,7 +4044,7 @@ app.post('/api/memberships', authenticateToken, async (req, res) => {
 });
 
 // Update Membership (Renew/Edit)
-app.put('/api/memberships/:id', authenticateToken, async (req, res) => {
+app.put('/api/memberships/:id', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.sendStatus(403);
   // :id is the membership_id, which we mapped to user_id
   const userId = req.params.id;
@@ -4075,7 +4089,7 @@ app.put('/api/memberships/:id', authenticateToken, async (req, res) => {
 });
 
 // Extend/Update Membership (Admin Specific Tool)
-app.post('/api/memberships/extend', authenticateToken, async (req, res) => {
+app.post('/api/memberships/extend', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.sendStatus(403);
   const { userId, months, endDate, planName } = req.body;
 
@@ -4118,7 +4132,7 @@ app.post('/api/memberships/extend', authenticateToken, async (req, res) => {
 });
 
 // Manual Membership Reminder
-app.post('/api/memberships/:id/remind', authenticateToken, async (req, res) => {
+app.post('/api/memberships/:id/remind', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.sendStatus(403);
   const userId = req.params.id;
   try {
@@ -4264,7 +4278,7 @@ app.post('/api/legal/acceptances', authenticateToken, async (req, res) => {
 });
 
 // Read recorded transactions without deriving ownership or membership rights.
-app.get('/api/payments/history', authenticateToken, async (req, res) => {
+app.get('/api/payments/history', authenticateToken, requireActiveAdmin, async (req, res) => {
   if (req.user.role !== 'ADMIN') return res.sendStatus(403);
   try {
     const { rows } = await pool.query(`

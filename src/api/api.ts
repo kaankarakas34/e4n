@@ -1366,6 +1366,10 @@ export const api = {
     return await request(`/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
   },
 
+  async forgotPassword(email: string) {
+    return await request('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+  },
+
   async createPassword(payload: any) {
     return await request('/auth/create-password', { method: 'POST', body: JSON.stringify(payload) });
   },

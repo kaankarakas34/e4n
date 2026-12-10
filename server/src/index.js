@@ -31,6 +31,7 @@ import {beginGroupMutation,enforceGroupCapacity,requireCurrentAdmin,requireGroup
 import express from 'express';
 import cors from 'cors';
 import pkg from 'pg';
+import { installPasswordReset } from './password-reset.js';
 import nodemailer from 'nodemailer';
 import cron from 'node-cron';
 import {installWebJobOperations,runAuditedWebJob} from './web-job-operations.js';
@@ -611,29 +612,7 @@ app.get('/api/public/members/:id', async (req, res) => {
   }
 });
 
-app.post('/api/auth/create-password', authLimiter, async (req, res) => {
-  const { token, password } = req.body;
-  try {
-    const { rows } = await pool.query(
-      "SELECT * FROM users WHERE reset_password_token = $1 AND reset_password_expires > NOW()",
-      [token]
-    );
-
-    if (rows.length === 0) return res.status(400).json({ error: 'Geçersiz veya süresi dolmuş token.' });
-
-    const user = rows[0];
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    await pool.query(
-      "UPDATE users SET password_hash = $1, reset_password_token = NULL, reset_password_expires = NULL, account_status = 'ACTIVE' WHERE id = $2",
-      [hashedPassword, user.id]
-    );
-
-    res.json({ success: true });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
+installPasswordReset(app, { pool, authLimiter, sendEmail });
 
 // Update User (Admin) - Triggers Welcome Email if activating
 // Update Own Profile (User)

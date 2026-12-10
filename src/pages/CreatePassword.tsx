@@ -32,8 +32,8 @@ export function CreatePassword() {
             return;
         }
 
-        if (password.length < 6) {
-            setError('Şifre en az 6 karakter olmalıdır.');
+        if (password.length < 8) {
+            setError('Şifre en az 8 karakter olmalıdır.');
             return;
         }
 
@@ -43,7 +43,9 @@ export function CreatePassword() {
             setSuccess(true);
             setTimeout(() => navigate('/auth/login'), 3000);
         } catch (err: any) {
-            setError(err.message || 'Şifre oluşturulurken bir hata oluştu.');
+            let message = '';
+            try { message = JSON.parse(err.responseBody).error; } catch { /* düz metin yanıt */ }
+            setError(message || 'Şifre oluşturulurken bir hata oluştu.');
         } finally {
             setLoading(false);
         }

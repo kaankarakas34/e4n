@@ -169,7 +169,7 @@ const ProtectedLayout = () => {
   return (
     <div className="e4n-app">
       <Navigation showMemberActivities={access === 'allowed'} />
-      <div className="min-w-0 flex-1 md:py-3 md:pl-[264px] md:pr-3">
+      <div className="min-w-0 flex-1 md:py-3 md:pl-[calc(var(--nav-w,240px)+24px)] md:pr-3">
         <div className="e4n-panel md:min-h-[calc(100vh-1.5rem)] md:rounded-[26px]">
           <Outlet context={{ access, retry }} />
         </div>

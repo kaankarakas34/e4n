@@ -6,9 +6,7 @@ import { useAuthStore } from '../stores/authStore';
 import { Button } from '../shared/Button';
 import { Input } from '../shared/Input';
 import { Alert } from '../shared/Alert';
-import { Logo } from '../shared/Logo';
 import { Mail, Lock, ArrowRight, Loader2 } from 'lucide-react';
-import loginHero from '../assets/login-hero.png';
 
 const loginSchema = z.object({
   email: z.string().email('Geçerli bir e-posta adresi giriniz'),
@@ -43,36 +41,12 @@ export function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-white flex overflow-hidden">
-      {/* Left Side - Image & Marketing */}
-      <div className="hidden lg:flex lg:w-1/2 relative bg-gray-900">
-        <div className="absolute inset-0 bg-gradient-to-t from-red-950/80 to-transparent z-10" />
-        <img
-          src={loginHero}
-          alt="Networking Event"
-          className="absolute inset-0 w-full h-full object-cover"
-        />
-        <div className="relative z-20 flex flex-col justify-end h-full p-16 text-white min-h-screen">
-          <div className="mb-8 p-4 bg-white/10 backdrop-blur-md rounded-2xl border border-white/10 max-w-lg">
-            <h2 className="text-4xl font-bold mb-4 leading-tight">Profesyonel Ağınızı<br />Geleceğe Taşıyın</h2>
-            <p className="text-lg text-gray-200 opacity-90 leading-relaxed">
-              E4N modeli ile işinizi büyütün, referanslarınızı yönetin ve global bir ağın parçası olun. Başarıya giden yolda yanınızdayız.
-            </p>
-          </div>
-          <div className="flex items-center gap-4 text-sm font-medium text-gray-300">
-            <span>© 2026 Event 4 Network</span>
-            <span className="h-1 w-1 rounded-full bg-gray-500"></span>
-            <span>Tüm hakları saklıdır.</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Right Side - Login Form */}
-      <div className="flex-1 flex flex-col justify-center px-4 sm:px-6 lg:px-20 xl:px-24 bg-white">
+    <div className="flex min-h-screen">
+      {/* Login Form */}
+      <div className="flex-1 flex flex-col justify-center px-4 py-10 sm:px-6 lg:px-20 xl:px-24">
         <div className="mx-auto w-full max-w-md lg:w-[480px]">
           <div className="mb-10">
-            <Logo className="h-12 w-auto text-red-600" />
-            <h2 className="mt-8 text-3xl font-bold tracking-tight text-gray-900">
+            <h2 className="text-4xl font-black tracking-tight text-gray-900">
               Hoş Geldiniz
             </h2>
             <p className="mt-2 text-sm text-gray-600">

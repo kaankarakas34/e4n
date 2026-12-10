@@ -77,7 +77,7 @@ export function CreatePassword() {
             <div className="w-full max-w-md px-4 py-8">
                 <Card>
                     <CardHeader>
-                        <CardTitle className="text-center text-2xl font-bold text-fuchsia-700">Şifre Oluştur</CardTitle>
+                        <CardTitle className="text-center text-2xl font-bold text-red-600">Şifre Oluştur</CardTitle>
                         <p className="text-center text-sm text-gray-500 mt-2">
                             Lütfen hesabınız için güvenli bir şifre belirleyin.
                         </p>
@@ -111,7 +111,7 @@ export function CreatePassword() {
 
                             <Button
                                 type="submit"
-                                className="w-full bg-fuchsia-600 hover:bg-fuchsia-700"
+                                className="w-full bg-red-600 hover:bg-red-700"
                                 disabled={loading || !token}
                             >
                                 {loading ? 'İşleniyor...' : 'Şifreyi Kaydet'}

@@ -26,7 +26,7 @@ export function LegalModal({ isOpen, onClose, title, content }: LegalModalProps)
                 <div className="p-4 border-t bg-gray-50 flex justify-end">
                     <button
                         onClick={onClose}
-                        className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 text-sm font-medium"
+                        className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 text-sm font-medium"
                     >
                         Okudum, Anladım
                     </button>

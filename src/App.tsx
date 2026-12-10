@@ -77,6 +77,7 @@ const BlogListPage = React.lazy(() => import('./pages/BlogListPage').then(m => (
 const BlogPostPage = React.lazy(() => import('./pages/BlogPostPage').then(m => ({ default: m.BlogPostPage })));
 import { NotFound } from './pages/NotFound';
 import { MainPublicLayout } from './components/MainPublicLayout';
+import { AuthShell } from './components/AuthShell';
 const E4NNedir = React.lazy(() => import('./pages/E4NNedir').then(m => ({ default: m.E4NNedir })));
 const NasilCalisir = React.lazy(() => import('./pages/NasilCalisir').then(m => ({ default: m.NasilCalisir })));
 const Uyelik = React.lazy(() => import('./pages/Uyelik').then(m => ({ default: m.Uyelik })));
@@ -204,24 +205,26 @@ function App() {
           <Routes>
             {/* Public Routes */}
             <Route element={<PublicLayout />}>
-              <Route
-                path="/auth/login"
-                element={!user ? <Login /> : <MembershipCandidateRedirect />}
-              />
-              <Route
-                path="/auth/register"
-                element={!user ? <Register /> : <MembershipCandidateRedirect />}
-              />
-              <Route
-                path="/auth/register-community"
-                element={<LegacyMembershipEntry />}
-              />
-              <Route
-                path="/auth/forgot-password"
-                element={!user ? <ForgotPassword /> : <Navigate to="/dashboard" replace />}
-              />
-              <Route path="/create-password" element={<CreatePassword />} />
-              <Route path="/auth/pending" element={<PendingApproval />} />
+              <Route element={<AuthShell />}>
+                <Route
+                  path="/auth/login"
+                  element={!user ? <Login /> : <MembershipCandidateRedirect />}
+                />
+                <Route
+                  path="/auth/register"
+                  element={!user ? <Register /> : <MembershipCandidateRedirect />}
+                />
+                <Route
+                  path="/auth/register-community"
+                  element={<LegacyMembershipEntry />}
+                />
+                <Route
+                  path="/auth/forgot-password"
+                  element={!user ? <ForgotPassword /> : <Navigate to="/dashboard" replace />}
+                />
+                <Route path="/create-password" element={<CreatePassword />} />
+                <Route path="/auth/pending" element={<PendingApproval />} />
+              </Route>
 
               {/* Legacy & Alias Redirects for SEO & backward compatibility - 404 koruması */}
               <Route path="/login" element={<Navigate to="/auth/login" replace />} />

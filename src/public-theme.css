@@ -195,6 +195,18 @@
 .e4n-public [class*='border-emerald-500/'] { border-color: rgba(245, 245, 245, 0.22); }
 .e4n-public .text-emerald-300, .e4n-public .text-emerald-400 { color: #F5F5F5; }
 
+/* Giriş ve üyelik ekranları. */
+.e4n-auth { --tw-ring-offset-color: #050505; }
+.e4n-auth * { --tw-ring-offset-color: #050505; }
+.e4n-auth [data-auth-body] > div { background-color: transparent; }
+.e4n-auth .e4n-card { border: 1px solid #292929; border-radius: 20px; }
+.e4n-auth :where(h1, h2, h3) { letter-spacing: -0.03em; }
+.e4n-public .bg-yellow-100 { background-color: rgba(245, 245, 245, 0.07); }
+.e4n-public .text-yellow-600 { color: #F5F5F5; }
+.e4n-public .hover\:bg-blue-50:hover { background-color: #1C1C1C; }
+.e4n-public input:-webkit-autofill { -webkit-box-shadow: 0 0 0 100px #161616 inset; -webkit-text-fill-color: #F5F5F5; }
+@media (max-width: 1023px) { .e4n-auth [data-auth-body] > div { min-height: calc(100vh - 80px); } }
+
 /* Form alanları. */
 .e4n-public :where(input:not([type='checkbox']):not([type='radio']), select, textarea) { background-color: #161616; color: #F5F5F5; border-color: #3F3F46; }
 .e4n-public :where(input, textarea)::placeholder { color: #71717A; }

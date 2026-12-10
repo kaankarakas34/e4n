@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from 'react-router-dom';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, type MembershipOfferState } from '../api/api';
 import { Button } from '../shared/Button';
 import { MembershipIntroTasks } from './MembershipIntroTasks';
@@ -112,6 +112,18 @@ export function CandidateDashboard({ name, state, onRefresh }: {
   const appointment = state.introRequest?.kabumiAppointment;
   const booked = appointment?.status === 'confirmed';
   const [calendar, setCalendar] = useState(false);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [height, setHeight] = useState(640);
+  // Takvim kendi yüksekliğini bildirir; çerçeve ona göre uzar, içinde ayrıca kaydırma olmaz.
+  useEffect(() => {
+    const resize = (event: MessageEvent) => {
+      if (event.origin !== 'https://kabumi.co' || event.source !== frame.current?.contentWindow) return;
+      const next = event.data?.kabumiHeight;
+      if (typeof next === 'number' && next > 0) setHeight(next);
+    };
+    window.addEventListener('message', resize);
+    return () => window.removeEventListener('message', resize);
+  }, []);
 
   // Takvimi açarken tanışma isteği de kaydedilir: yönetim adayı listesinde görür,
   // Kabumi'den gelen randevu aynı e-posta ile bu isteğe bağlanır.
@@ -156,10 +168,10 @@ export function CandidateDashboard({ name, state, onRefresh }: {
         </div>
         <Button variant="outline" disabled={busy} onClick={onRefresh}>Durumu yenile</Button>
       </div>
-      {locked && calendar && <div className="mt-5">
-        <iframe src={calendarUrl} title="Tanışma görüşmesi takvimi"
-          className="h-[760px] w-full rounded-xl border border-gray-200 bg-white" />
-        <p className="mt-2 text-sm text-gray-700">
+      {locked && calendar && <div className="-mx-5 mt-5 sm:mx-0">
+        <iframe ref={frame} src={calendarUrl} title="Tanışma görüşmesi takvimi" style={{ height }}
+          className="block w-full border-0 bg-white sm:rounded-xl" />
+        <p className="mt-2 px-5 text-sm text-gray-700 sm:px-0">
           Saati seçtikten sonra “Durumu yenile”ye basın. Takvim görünmüyorsa{' '}
           <a className="font-semibold underline" href={calendarUrl} target="_blank" rel="noreferrer">yeni sekmede açın</a>.
         </p>

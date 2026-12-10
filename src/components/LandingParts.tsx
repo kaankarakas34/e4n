@@ -118,7 +118,7 @@ export function IntroVideo() {
             <Play aria-hidden="true" className="ml-1.5 h-10 w-10 fill-white text-white" />
           </span>
         </span>
-        <span className="rounded-full bg-white px-6 py-3 text-[15px] font-bold text-[#050505]">Videoyu izle</span>
+        <span className="rounded-full bg-[#fff] px-6 py-3 text-[15px] font-bold text-[#050505]">Videoyu izle</span>
       </span>
     </button>
   );

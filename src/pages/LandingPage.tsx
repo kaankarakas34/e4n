@@ -120,7 +120,7 @@ export function LandingPage() {
   ];
 
   return (
-    <div ref={root} className="overflow-x-clip bg-[#050505] font-[Inter] text-[#F5F5F5] selection:bg-[#D00000] selection:text-white">
+    <div ref={root} className="e4n-home overflow-x-clip bg-[#050505] font-[Inter] text-[#F5F5F5] selection:bg-[#D00000] selection:text-white">
       <SEO
         title="Event4Network | 35 Kişilik Gruplarla İş Ağınızı Geliştirin"
         description="E4N'nin açık loncalarını, 35 kişilik kapalı gruplarını ve dört ayda bir yenilenen networking modelini keşfedin. Üyelik ve grup başvurusunu öğrenin."
@@ -327,7 +327,7 @@ export function LandingPage() {
         >
           <div className="flex items-center gap-2.5">
             <span className="relative flex h-3 w-3 flex-shrink-0">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#fff] opacity-75"></span>
               <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-400 border border-red-600"></span>
             </span>
             <Users className="w-5 h-5 text-white/90 group-hover:scale-110 transition-transform flex-shrink-0" />

@@ -5,7 +5,7 @@ import { PublicFooter } from './PublicFooter';
 
 export function MainPublicLayout() {
   return (
-    <div className="flex flex-col min-h-screen bg-gray-50">
+    <div className="e4n-public flex flex-col min-h-screen">
       <PublicHeader />
       <main className="flex-grow">
         <Outlet />

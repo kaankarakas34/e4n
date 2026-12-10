@@ -1,0 +1,235 @@
+/* Web sitesi (herkese açık sayfalar) siyah marka teması. Yalnız MainPublicLayout içinde (.e4n-public) geçerlidir.
+   Sayfaların işaretlemesi değişmez; açık renk sınıfları burada marka renklerine çevrilir. */
+.e4n-public { color-scheme: dark; background-color: #050505; color: #F5F5F5; font-family: Inter, system-ui, sans-serif; }
+.e4n-public .text-slate-950,
+.e4n-public .text-slate-900,
+.e4n-public .text-slate-800,
+.e4n-public .text-gray-950,
+.e4n-public .text-gray-900,
+.e4n-public .text-gray-800,
+.e4n-public .text-black,
+.e4n-public .hover\:text-black:hover,
+.e4n-public .hover\:text-slate-900:hover,
+.e4n-public .hover\:text-slate-950:hover,
+.e4n-public .hover\:text-gray-800:hover { color: #F5F5F5; }
+.e4n-public .text-slate-700,
+.e4n-public .text-gray-700 { color: #D4D4D8; }
+.e4n-public .text-slate-650,
+.e4n-public .text-slate-655,
+.e4n-public .text-slate-600,
+.e4n-public .text-slate-500,
+.e4n-public .text-gray-650,
+.e4n-public .text-gray-655,
+.e4n-public .text-gray-600,
+.e4n-public .text-gray-500,
+.e4n-public .hover\:text-gray-600:hover { color: #A1A1AA; }
+.e4n-public .text-slate-400,
+.e4n-public .text-gray-400 { color: #8B8B94; }
+.e4n-public .text-red-600,
+.e4n-public .text-red-650,
+.e4n-public .text-red-700,
+.e4n-public .text-red-800,
+.e4n-public .text-red-900,
+.e4n-public .text-rose-700,
+.e4n-public .group-hover\:text-red-600,
+.e4n-public .hover\:text-red-600:hover,
+.e4n-public .hover\:text-red-700:hover { color: #FF5257; }
+.e4n-public .text-emerald-950,
+.e4n-public .text-emerald-900,
+.e4n-public .text-emerald-800,
+.e4n-public .text-emerald-700,
+.e4n-public .text-emerald-600,
+.e4n-public .text-emerald-500,
+.e4n-public .text-green-950,
+.e4n-public .text-green-900,
+.e4n-public .text-green-800,
+.e4n-public .text-green-700,
+.e4n-public .text-green-600,
+.e4n-public .text-green-500,
+.e4n-public .text-orange-950,
+.e4n-public .text-orange-900,
+.e4n-public .text-orange-800,
+.e4n-public .text-orange-700,
+.e4n-public .text-orange-600,
+.e4n-public .text-orange-500,
+.e4n-public .text-amber-950,
+.e4n-public .text-amber-900,
+.e4n-public .text-amber-800,
+.e4n-public .text-amber-700,
+.e4n-public .text-amber-600,
+.e4n-public .text-amber-500,
+.e4n-public .text-blue-950,
+.e4n-public .text-blue-900,
+.e4n-public .text-blue-800,
+.e4n-public .text-blue-700,
+.e4n-public .text-blue-600,
+.e4n-public .text-blue-500,
+.e4n-public .text-rose-950,
+.e4n-public .text-rose-900,
+.e4n-public .text-rose-800,
+.e4n-public .text-rose-700,
+.e4n-public .text-rose-600,
+.e4n-public .text-rose-500 { color: #F5F5F5; }
+.e4n-public .bg-white,
+.e4n-public .bg-white\/90,
+.e4n-public .bg-white\/100 { background-color: #111111; }
+.e4n-public .hover\:bg-white:hover,
+.e4n-public .hover\:bg-slate-50:hover,
+.e4n-public .hover\:bg-gray-50:hover,
+.e4n-public .hover\:bg-gray-50\/80:hover,
+.e4n-public .hover\:bg-slate-50\/60:hover,
+.e4n-public .hover\:bg-slate-100\/80:hover,
+.e4n-public .hover\:bg-gray-100\/60:hover { background-color: #1C1C1C; }
+.e4n-public .bg-slate-50,
+.e4n-public .bg-gray-50,
+.e4n-public .bg-slate-50\/90,
+.e4n-public .bg-slate-50\/70,
+.e4n-public .bg-slate-50\/60,
+.e4n-public .bg-slate-50\/40,
+.e4n-public .bg-gray-50\/50 { background-color: #161616; }
+.e4n-public .bg-slate-100,
+.e4n-public .bg-gray-100,
+.e4n-public .bg-gray-100\/80,
+.e4n-public .bg-slate-200\/80 { background-color: #1F1F1F; }
+.e4n-public .bg-slate-900,
+.e4n-public .bg-slate-950,
+.e4n-public .bg-gray-900,
+.e4n-public .bg-gray-950,
+.e4n-public .bg-slate-900\/90 { background-color: #0D0D0D; }
+.e4n-public .bg-red-50,
+.e4n-public .bg-red-100,
+.e4n-public .bg-red-50\/50,
+.e4n-public .bg-red-50\/70,
+.e4n-public .bg-red-55\/10,
+.e4n-public .hover\:bg-red-50:hover,
+.e4n-public .hover\:bg-red-100:hover,
+.e4n-public .bg-rose-50 { background-color: rgba(227, 27, 35, 0.13); }
+.e4n-public .bg-amber-50,
+.e4n-public .bg-blue-50,
+.e4n-public .bg-blue-100,
+.e4n-public .bg-green-50,
+.e4n-public .bg-green-100,
+.e4n-public .bg-emerald-50,
+.e4n-public .bg-emerald-100,
+.e4n-public .bg-emerald-50\/40,
+.e4n-public .bg-green-50\/70,
+.e4n-public .bg-orange-50,
+.e4n-public .bg-orange-50\/50,
+.e4n-public .bg-amber-100,
+.e4n-public .bg-amber-50\/60,
+.e4n-public .bg-amber-50\/70,
+.e4n-public .bg-blue-50\/50,
+.e4n-public .hover\:bg-emerald-100:hover { background-color: rgba(245, 245, 245, 0.07); }
+.e4n-public .bg-red-600,
+.e4n-public .bg-emerald-600,
+.e4n-public .bg-green-600 { background-color: #D00000; color: #FFFFFF; }
+.e4n-public .hover\:bg-red-500:hover,
+.e4n-public .hover\:bg-emerald-500:hover,
+.e4n-public .hover\:bg-emerald-600:hover,
+.e4n-public .hover\:bg-green-500:hover { background-color: #E31B23; color: #FFFFFF; }
+.e4n-public .border-slate-50,
+.e4n-public .border-slate-100,
+.e4n-public .border-slate-150,
+.e4n-public .border-slate-200,
+.e4n-public .border-gray-50,
+.e4n-public .border-gray-100,
+.e4n-public .border-gray-150,
+.e4n-public .border-gray-200,
+.e4n-public .border-slate-200\/70,
+.e4n-public .border-slate-200\/80,
+.e4n-public .border-slate-200\/90,
+.e4n-public .border-slate-200\/60,
+.e4n-public .border-gray-200\/50,
+.e4n-public .border-slate-700,
+.e4n-public .border-slate-800 { border-color: #292929; }
+.e4n-public .border-slate-300,
+.e4n-public .border-gray-300,
+.e4n-public .hover\:border-slate-300:hover { border-color: #3F3F46; }
+.e4n-public .border-red-100,
+.e4n-public .border-red-200,
+.e4n-public .border-red-200\/60 { border-color: rgba(227, 27, 35, 0.4); }
+.e4n-public .border-emerald-100,
+.e4n-public .border-emerald-200,
+.e4n-public .border-emerald-300,
+.e4n-public .border-green-100,
+.e4n-public .border-green-200,
+.e4n-public .border-green-300,
+.e4n-public .border-orange-100,
+.e4n-public .border-orange-200,
+.e4n-public .border-orange-300,
+.e4n-public .border-amber-100,
+.e4n-public .border-amber-200,
+.e4n-public .border-amber-300,
+.e4n-public .border-blue-100,
+.e4n-public .border-blue-200,
+.e4n-public .border-blue-300,
+.e4n-public .border-rose-100,
+.e4n-public .border-rose-200,
+.e4n-public .border-rose-300,
+.e4n-public .border-amber-200\/80,
+.e4n-public .border-amber-200\/60 { border-color: #333333; }
+.e4n-public .divide-gray-100 > :not([hidden]) ~ :not([hidden]),
+.e4n-public .divide-gray-200 > :not([hidden]) ~ :not([hidden]),
+.e4n-public .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #292929; }
+
+/* Sayfa ve tam genişlik bölümler kart renginde değil, sayfa renginde durur. */
+.e4n-public main > div:not(.e4n-home) { background-color: #050505; overflow-x: clip; }
+.e4n-public main section.bg-white { background-color: #050505; }
+.e4n-public main section.bg-slate-50, .e4n-public main section.bg-gray-50 { background-color: #0A0A0A; }
+.e4n-public footer { background-color: #0A0A0A; border-color: #292929; }
+
+/* Marka gradyan, ışıma ve gölge kullanmaz. */
+.e4n-public [class*='bg-gradient-'][class*='from-red'] { background-image: none; background-color: #D00000; }
+.e4n-public [class*='bg-gradient-'][class*='bg-clip-text'] { background-image: none; background-color: transparent; color: #E31B23; -webkit-text-fill-color: #E31B23; }
+.e4n-public [class*='bg-gradient-'][class*='blur-'], .e4n-public [class*='blur-['] { display: none; }
+.e4n-public [class*='shadow'] { --tw-shadow: 0 0 #0000; --tw-shadow-colored: 0 0 #0000; }
+
+/* Blog yazısı gövdesi. */
+.e4n-public .prose, .e4n-public .prose :where(p, li, td) { color: #D4D4D8; }
+.e4n-public .prose :is(h1, h2, h3, h4, strong, th) { color: #F5F5F5; }
+.e4n-public .prose a { color: #FF5257; }
+.e4n-public .prose blockquote { color: #F5F5F5; background-color: #111111; }
+
+/* Yeşil vurgular marka dışı: beyaz tonlara döner. */
+.e4n-public [class*='bg-emerald-500/'] { background-color: rgba(245, 245, 245, 0.08); }
+.e4n-public [class*='border-emerald-500/'] { border-color: rgba(245, 245, 245, 0.22); }
+.e4n-public .text-emerald-300, .e4n-public .text-emerald-400 { color: #F5F5F5; }
+
+/* Form alanları. */
+.e4n-public :where(input:not([type='checkbox']):not([type='radio']), select, textarea) { background-color: #161616; color: #F5F5F5; border-color: #3F3F46; }
+.e4n-public :where(input, textarea)::placeholder { color: #71717A; }
+.e4n-public :where(a, button, input, select, textarea):focus-visible { outline: 2px solid #F5F5F5; outline-offset: 2px; }
+
+/* Başlıklar ana sayfayla aynı. */
+.e4n-public:not(:has(.e4n-home)) main :where(h1, h2) { font-family: 'Inter Display', Inter, system-ui, sans-serif; font-weight: 900; letter-spacing: -0.04em; }
+.e4n-public:not(:has(.e4n-home)) main article :where(h2, h3, h4, strong) { color: #F5F5F5; }
+
+/* Boşluklarda marka sembolleri: mobilde küçük, masaüstünde büyük. Yazının arkasında durur. */
+.e4n-public:not(:has(.e4n-home)) main section { position: relative; isolation: isolate; }
+.e4n-public:not(:has(.e4n-home)) main section::after {
+  content: ''; position: absolute; z-index: -1; pointer-events: none; background: no-repeat center / contain;
+  width: 150px; height: 150px; right: -48px; top: 16px; opacity: 0.35;
+}
+.e4n-public:not(:has(.e4n-home)) main section:nth-of-type(4n+1)::after { background-image: url('/brand/g04-four-way.svg'); }
+.e4n-public:not(:has(.e4n-home)) main section:nth-of-type(4n+2)::after { background-image: url('/brand/g08-continuous-loop.svg'); }
+.e4n-public:not(:has(.e4n-home)) main section:nth-of-type(4n+3)::after { background-image: url('/brand/g03-interlocking-routes.svg'); }
+.e4n-public:not(:has(.e4n-home)) main section:nth-of-type(4n+4)::after { background-image: url('/brand/g06-network-35.svg'); }
+.e4n-public:not(:has(.e4n-home)) main > div:not(:has(section)) { position: relative; }
+.e4n-public:not(:has(.e4n-home)) main > div:not(:has(section))::after {
+  content: ''; position: absolute; pointer-events: none; right: -40px; top: 90px; width: 120px; height: 120px; opacity: 0.25;
+  background: url('/brand/g01-connection-corner.svg') no-repeat center / contain;
+}
+@media (min-width: 1024px) {
+  .e4n-public:not(:has(.e4n-home)) main section::after { width: 320px; height: 320px; right: -70px; top: 40px; opacity: 0.45; }
+  .e4n-public:not(:has(.e4n-home)) main section:nth-of-type(even)::after { right: auto; left: -150px; top: auto; bottom: 24px; }
+  .e4n-public:not(:has(.e4n-home)) main > div:not(:has(section))::after { width: 260px; height: 260px; right: 24px; top: 120px; }
+}
+
+/* Başlıklar aşağıdan yükselir; "animasyonları azalt" açıksa durur. */
+@media (prefers-reduced-motion: no-preference) {
+  .e4n-public:not(:has(.e4n-home)) main h1 { animation: e4n-rise 0.8s cubic-bezier(0.16, 1, 0.3, 1) both; }
+  @supports (animation-timeline: view()) {
+    .e4n-public:not(:has(.e4n-home)) main h2 { animation: e4n-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+  }
+}
+@keyframes e4n-rise { from { opacity: 0; transform: translateY(32px); } to { opacity: 1; transform: none; } }

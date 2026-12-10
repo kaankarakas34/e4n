@@ -6,7 +6,7 @@ import { Button } from '../shared/Button';
 
 export function NotFound() {
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+    <div className="e4n-public min-h-screen flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <Helmet>
         <title>Sayfa Bulunamadı | Event4Network</title>
         <meta name="robots" content="noindex, follow" />

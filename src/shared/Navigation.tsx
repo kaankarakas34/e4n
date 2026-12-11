@@ -6,7 +6,7 @@ import { useGSAP } from '@gsap/react';
 import { useAuthStore } from '../stores/authStore';
 import { Logo } from './Logo';
 import { Button } from './Button';
-import {
+import { ClipboardList,
   ChevronDown,
   ChevronLeft,
   Home,
@@ -87,6 +87,7 @@ export function Navigation({ showMemberActivities }: { showMemberActivities: boo
 
   const commonNavigation = [
     ...(showMemberActivities ? [{ name: 'Aktiviteler', href: '/activities', icon: Zap }] : []),
+    ...(showMemberActivities && user?.role !== 'ADMIN' ? [{ name: 'Formlarım', href: '/my-forms', icon: ClipboardList }] : []),
     ...(membershipOpen ? [{ name: 'Üyelik İşlemleri', href: '/membership', icon: CreditCard }] : []),
   ];
 

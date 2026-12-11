@@ -37,6 +37,8 @@ const GroupMeetingDetailPage = React.lazy(() => import('./pages/GroupMeetingDeta
 const AdminShuffleHistory = React.lazy(() => import('./pages/AdminShuffleHistory').then(m => ({ default: m.AdminShuffleHistory })));
 const AdminShuffle = React.lazy(() => import('./pages/AdminShuffle').then(m => ({ default: m.AdminShuffle })));
 const AdminWebJobs = React.lazy(() => import('./pages/AdminWebJobs').then(m => ({ default: m.AdminWebJobs })));
+const AdminMemberForms = React.lazy(() => import('./pages/AdminMemberForms').then(m => ({ default: m.AdminMemberForms })));
+const MyForms = React.lazy(() => import('./pages/MyForms').then(m => ({ default: m.MyForms })));
 const AdminExams = React.lazy(() => import('./pages/AdminExams').then(m => ({ default: m.AdminExams })));
 const AdminLMS = React.lazy(() => import('./pages/AdminLMS').then(m => ({ default: m.AdminLMS })));
 const AdminCourseEditor = React.lazy(() => import('./pages/AdminCourseEditor').then(m => ({ default: m.AdminCourseEditor })));
@@ -349,6 +351,8 @@ function App() {
 
               <Route path="/profile" element={<Profile />} />
               <Route path="/membership" element={<MembershipPage />} />
+              <Route path="/my-forms" element={<MyForms />} />
+              <Route path="/admin/member-forms" element={<AdminMemberForms />} />
               <Route path="/membership-history" element={<MembershipHistory />} />
               <Route path="/admin/membership-history/:id" element={<MembershipHistory admin />} />
               <Route path="/membership-records" element={<MembershipRecords />} />

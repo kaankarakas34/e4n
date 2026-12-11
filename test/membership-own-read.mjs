@@ -1,4 +1,5 @@
-globalThis.ownMembershipPrices = (await import('../shared/membership-pricing.js')).membershipPrices;
+globalThis.ownPricing = await import('../shared/membership-pricing.js');
+globalThis.ownMembershipPrices = globalThis.ownPricing.membershipPrices;
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
@@ -31,7 +32,7 @@ compiled = compiled.replace(/import React, \{([^}]+)\} from ['"]react['"];?/, (_
   `import React from '${import.meta.resolve('react')}'; const {${names}} = globalThis.ownMembershipHooks;`);
 compiled = compiled.replace(/import \{([^}]+)\} from ['"]([^'"]+)['"];?/g, (line, names, source) => {
   if (source === 'react/jsx-runtime') return line.replace(source, import.meta.resolve(source));
-  if (source === '../../shared/membership-pricing.js') return `const membershipPrices = ${JSON.stringify(globalThis.ownMembershipPrices)};`;
+  if (source === '../../shared/membership-pricing.js') return `const membershipPrices = ${JSON.stringify(globalThis.ownMembershipPrices)}; const membershipNetPrices = ${JSON.stringify(globalThis.ownPricing.membershipNetPrices)};`;
   if (source === 'react-router-dom') return 'const useNavigate = () => () => {};';
   if (source === '../stores/authStore') return 'const useAuthStore = globalThis.ownMembershipAuth;';
   if (source === '../stores/membershipStore') return 'const useMembershipStore = globalThis.ownMembershipStore;';

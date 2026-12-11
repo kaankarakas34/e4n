@@ -1,5 +1,5 @@
 // Yönetici işlemleri: sol menü ve admin ana sayfası aynı listeyi kullanır.
-import { Inbox, BarChart2, BarChart3, BookOpen, Briefcase, Calendar, Clock, FolderKanban, Landmark, Layers, Mail, Settings, UserPlus, Users } from 'lucide-react';
+import { ClipboardList, Inbox, BarChart2, BarChart3, BookOpen, Briefcase, Calendar, Clock, FolderKanban, Landmark, Layers, Mail, Settings, UserPlus, Users } from 'lucide-react';
 
 export const adminMenu = [
   { title: 'Üyeler ve süreç', items: [
@@ -8,6 +8,7 @@ export const adminMenu = [
     { title: 'Üye Yönetimi', icon: Users, to: '/admin/members', description: 'Üye profillerini ve rollerini düzenleyin.' },
     { title: 'Ziyaretçi ve Eğitim Kayıtları', icon: UserPlus, to: '/admin/visitors', description: 'Etkinlik katılımları, eğitim ve eski ziyaretçi kayıtları.' },
     { title: 'CRM Kayıtları', icon: FolderKanban, to: '/admin/crm', description: 'İletişim, pazarlama ve geçmiş başvurular.' },
+    { title: 'Üye Formları', icon: ClipboardList, to: '/admin/member-forms', description: 'Üyelerin parça parça dolduracağı şirket formları ve yanıtları.' },
     { title: 'Meslek Grupları', icon: Briefcase, to: '/admin/professions', description: 'Meslekleri ve sektörleri düzenleyin.' },
   ] },
   { title: 'Gruplar ve etkinlikler', items: [

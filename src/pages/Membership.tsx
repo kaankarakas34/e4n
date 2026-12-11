@@ -1,5 +1,5 @@
 import {useNavigate} from 'react-router-dom';
-import {membershipPrices} from '../../shared/membership-pricing.js';
+import {membershipPrices, membershipNetPrices} from '../../shared/membership-pricing.js';
 import React, { useEffect, useState } from 'react';
 import { useAuthStore } from '../stores/authStore';
 import { Card, CardContent, CardHeader, CardTitle } from '../shared/Card';
@@ -71,9 +71,8 @@ export function MembershipPage() {
             title: '4 Aylık Paket',
             subtitle: '1 Shuffle Dönemi',
             price: membershipPrices['4_MONTHS'],
-            netPrice: '14.000 TL + KDV',
-            vatAmount: 2800,
-            monthly: 'Ort. 4.200 TL KDV Dahil / ay (3.500 TL + KDV)',
+            netPrice: membershipNetPrices['4_MONTHS'],
+            monthly: 'Aylık 6.000 TL + KDV',
             discountBadge: null,
             savingsText: null,
             features: [
@@ -90,11 +89,10 @@ export function MembershipPage() {
             title: '8 Aylık Paket',
             subtitle: '2 Shuffle Dönemi',
             price: membershipPrices['8_MONTHS'],
-            netPrice: '23.800 TL + KDV',
-            vatAmount: 4760,
-            monthly: 'Ort. 3.570 TL KDV Dahil / ay (2.975 TL + KDV)',
+            netPrice: membershipNetPrices['8_MONTHS'],
+            monthly: 'Aylık 5.100 TL + KDV',
             discountBadge: '%15 Kazanç',
-            savingsText: '4 aylık baz döneme göre 5.040 TL kazanç (%15 indirim)',
+            savingsText: 'Aylık fiyata göre 7.200 TL + KDV kazanç (%15 indirim)',
             features: [
                 '2 Tam Shuffle Dönemi katılımı',
                 'Grup rotasyonu ve yeni iş ağı fırsatı',
@@ -110,11 +108,10 @@ export function MembershipPage() {
             title: '12 Aylık Paket',
             subtitle: 'Tam Yıl (3 Shuffle Dönemi)',
             price: membershipPrices['12_MONTHS'],
-            netPrice: '31.500 TL + KDV',
-            vatAmount: 6300,
-            monthly: 'Ort. 3.150 TL KDV Dahil / ay (2.625 TL + KDV)',
+            netPrice: membershipNetPrices['12_MONTHS'],
+            monthly: 'Aylık 4.500 TL + KDV',
             discountBadge: '%25 Kazanç',
-            savingsText: '4 aylık baz döneme göre 12.600 TL kazanç (%25 indirim)',
+            savingsText: 'Aylık fiyata göre 18.000 TL + KDV kazanç (%25 indirim)',
             features: [
                 '3 Tam Shuffle Dönemi (Kesintisiz 1 Yıl)',
                 'Yılda 1 ay üyelik dondurma hakkı',
@@ -280,15 +277,14 @@ export function MembershipPage() {
                                     )}
                                 </div>
                                 <div className="mt-4 flex items-baseline">
-                                    <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-gray-900">₺{plan.price.toLocaleString('tr-TR')}</span>
-                                    <span className="ml-2 text-sm font-semibold text-gray-500">KDV Dahil</span>
+                                    <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-gray-900">₺{plan.netPrice.toLocaleString('tr-TR')} + KDV</span>
                                 </div>
                                 <div className="mt-2 flex flex-wrap items-center gap-2">
                                     <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-1 rounded-md">
-                                        {plan.netPrice}
+                                        KDV dahil ₺{plan.price.toLocaleString('tr-TR')}
                                     </span>
                                     <span className="text-xs text-gray-500">
-                                        (%20 KDV: ₺{plan.vatAmount.toLocaleString('tr-TR')})
+                                        (%20 KDV: ₺{(plan.price - plan.netPrice).toLocaleString('tr-TR')})
                                     </span>
                                 </div>
                                 <p className="text-sm text-gray-700 font-medium mt-2">

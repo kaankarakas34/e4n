@@ -52,7 +52,7 @@ function MembershipVisitBooking({ right, onUpdated }: { right: MembershipVisitRi
       <>
         <p>Ziyaret tarihi {booked}</p>
         <p>{right.visit_status === 'ATTENDED'
-          ? 'Ziyaretiniz doğrulandı. Grup başkanının üyelik kararını bekliyorsunuz.'
+          ? 'Ziyaretiniz doğrulandı. Yönetimin veya grup başkanının üyelik kararını bekliyorsunuz.'
           : right.visit_status === 'NO_SHOW'
             ? 'Katılım gerçekleşmedi. Yeni ziyaret için grup sorumlunuza ulaşın.'
             : 'Ziyaret tarihiniz kaydedildi.'}</p>
@@ -215,7 +215,8 @@ export function MembershipOfferCheckout({ offer, visitRight, offerClosed, blocke
                 <ul className="divide-y">
                   {plans.map(option => (
                     <li key={option} className="flex flex-wrap items-center justify-between gap-3 py-4">
-                      <span>{planLabels[option]} · {currency.format(offer.prices[option])}</span>
+                      <span>{planLabels[option]} · {currency.format(Math.round(offer.prices[option] / 1.2))} + KDV
+                        <span className="block text-sm text-gray-600">KDV dahil {currency.format(offer.prices[option])}</span></span>
                       <Button onClick={() => setPlan(option)}>Seç ve öde</Button>
                     </li>
                   ))}

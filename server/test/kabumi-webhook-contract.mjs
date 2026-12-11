@@ -20,7 +20,7 @@ Object.assign(process.env, {
 const { default: pool } = await import('../src/config/db.js');
 const { applyVersionedSchema } = await import('../src/config/versioned-schema.js');
 const initial = await applyVersionedSchema();
-assert.equal(initial.totalVersions, 52);
+assert.equal(initial.totalVersions, 53);
 assert.deepEqual((await applyVersionedSchema()).applied, []);
 const { default: app } = await import('../src/index.js');
 const server = createServer(app);

@@ -65,7 +65,7 @@ const { default: pool } = await import('../src/config/db.js');
 let apiServer;
 try {
   const { applyVersionedSchema } = await import('../src/config/versioned-schema.js');
-  assert.equal((await applyVersionedSchema()).totalVersions, 52);
+  assert.equal((await applyVersionedSchema()).totalVersions, 53);
   assert.deepEqual((await pool.query(`SELECT relrowsecurity,
     has_table_privilege('authenticated',oid,'INSERT') AS writable,
     has_table_privilege('anon',oid,'SELECT') AS readable
@@ -391,8 +391,8 @@ try {
   const permissionPath = '/groups/' + group + '/visit-rights';
   const chairPermission = await call('GET', permissionPath, chair.id);
   assert.equal(chairPermission.headers.get('cache-control'), 'private, no-store');
-  assert.deepEqual(await expectStatus(Promise.resolve(chairPermission), 200), { enabled: true, canDecide: true });
-  assert.deepEqual(await expectStatus(call('GET', permissionPath, admin.id), 200), { enabled: true, canDecide: false });
+  assert.deepEqual(await expectStatus(Promise.resolve(chairPermission), 200), { enabled: true, admin: false, chair: true });
+  assert.deepEqual(await expectStatus(call('GET', permissionPath, admin.id), 200), { enabled: true, admin: true, chair: false });
   for (const actor of [coordinator, outsider, first]) {
     assert.deepEqual(await expectStatus(call('GET', permissionPath, actor.id), 200), { enabled: false });
   }
@@ -460,7 +460,7 @@ try {
   const visitTasks = actor => call('GET', '/membership/visit-tasks', actor.id);
   assert.deepEqual((await expectStatus(visitTasks(chair), 200)).tasks, []);
   for (const actor of [coordinator, outsider, first]) await expectStatus(call('GET', focusedApproval, actor.id), 403);
-  assert.equal((await expectStatus(call('GET', focusedApproval, admin.id), 200)).canDecide, false);
+  assert.equal((await expectStatus(call('GET', focusedApproval, admin.id), 200)).admin, true);
   await pool.query("UPDATE users SET account_status='RESTRICTED' WHERE id=$1", [chair.id]);
   await expectStatus(call('GET', focusedApproval, chair.id), 403);
   await pool.query("UPDATE users SET account_status='ACTIVE' WHERE id=$1", [chair.id]);
@@ -492,9 +492,9 @@ try {
   await expectStatus(verify(chair.id, visit), 200);
   assert.deepEqual((await expectStatus(visitTasks(chair), 200)).tasks, [{ ...visibleVisitTasks[0], attendanceVerified: true }]);
   assert.equal((await checkStage(chair, 'First member', 'MEMBERSHIP_DECISION')).visitActionId, visit);
-  await expectStatus(approve(admin.id, visit), 403);
+  for (const actor of [coordinator, outsider, first]) await expectStatus(approve(actor.id, visit), 403);
   assert.equal((await expectStatus(call('GET', '/groups/' + group + '/membership-approvals', chair.id), 200)).visits[0].attendance_verified, true);
-  const approvals = await Promise.all([approve(chair.id, visit), approve(chair.id, visit)].map(p => expectStatus(p, 200)));
+  const approvals = await Promise.all([approve(chair.id, visit), approve(admin.id, visit)].map(p => expectStatus(p, 200)));
   assert.equal(approvals[0].offerId, approvals[1].offerId);
   assert.deepEqual((await expectStatus(visitTasks(chair), 200)).tasks, []);
   const offer = approvals[0].offerId;
@@ -2640,7 +2640,7 @@ try {
   const inFlight = await expectStatus(pay(recoveryCandidate.id, original), 200);
   await pool.query("UPDATE membership_offers SET expires_at=now()-interval '1 second' WHERE id=$1", [original]);
   const renew = actor => call('POST', approvePath, actor, { previousOfferId: original });
-  await expectStatus(renew(admin.id), 403);
+  assert.equal((await expectStatus(renew(admin.id), 409)).code, 'OFFER_PAYMENT_REVIEW_REQUIRED');
   assert.equal((await expectStatus(renew(recoveryChair.id), 409)).code, 'OFFER_PAYMENT_REVIEW_REQUIRED');
   const queue = await expectStatus(call('GET', '/admin/membership-records?view=payment-reviews&paymentReview=' + inFlight.invoiceId, admin.id), 200);
   assert.equal(queue.reviews[0].kind, 'EXPIRED_OFFER_PAYMENT');

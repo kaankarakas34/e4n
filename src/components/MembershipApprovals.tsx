@@ -92,7 +92,6 @@ export function MembershipApprovals({ groupId, visitId, origin }: {
       result.visits.length ? <ul className="divide-y">
         {result.visits.map(visit => {
           const selected = visit.id === visitId;
-          const canDecide = result.canDecide !== false;
           const closed = visit.visit_status === 'CANCELLED' || (visit.visit_status === 'NO_SHOW' && !visit.can_reopen);
           const disabled = loading || pending !== null;
           return <li key={visit.id} ref={selected ? selectedRow : null} tabIndex={selected ? -1 : undefined}
@@ -110,24 +109,22 @@ export function MembershipApprovals({ groupId, visitId, origin }: {
                 <p className="text-sm text-gray-600">
                   Teklif bitişi <time dateTime={visit.offer_expires_at}>{visitTime.format(new Date(visit.offer_expires_at))}</time>
                 </p>}
-              {visit.offer_status === 'EXPIRED' && visit.offer_id && canDecide && <Button disabled={disabled}
+              {visit.offer_status === 'EXPIRED' && visit.offer_id && <Button disabled={disabled}
                 onClick={() => run(visit.id, () => api.approveMembershipAfterVisit(groupId, visit.id, visit.offer_id ?? undefined))}>
                 Teklifi yenile
               </Button>}
-              {result.canDecide === false && visit.offer_status === 'PAYMENT_REVIEW' &&
+              {result.admin && visit.offer_status === 'PAYMENT_REVIEW' &&
                 <Link className="block text-sm text-indigo-700 underline" to="/admin/membership-records#payment-reviews">
                   Ödeme inceleme kuyruğunu aç
                 </Link>}
             </div>
               : closed ? <span>{visit.visit_status === 'CANCELLED' ? 'İptal edildi' : 'Katılmadı'}</span>
                 : <div className="flex flex-wrap items-center gap-2">
-                  {visit.verification_available === false ? <span>Ziyaret planlandı</span> : canDecide && visit.visit_status !== 'NO_SHOW' &&
+                  {visit.verification_available === false ? <span>Ziyaret planlandı</span> : visit.visit_status !== 'NO_SHOW' &&
                     <Button disabled={disabled} onClick={() => run(visit.id, () => visit.attendance_verified
                       ? api.approveMembershipAfterVisit(groupId, visit.id) : api.verifyMembershipVisit(groupId, visit.id))}>
                       {pending === visit.id ? 'Kaydediliyor…' : visit.attendance_verified ? 'Üye olabilir' : 'Ziyareti doğrula'}
                     </Button>}
-                  {!canDecide && visit.verification_available !== false && visit.visit_status !== 'NO_SHOW' &&
-                    <span>Grup başkanının işlemi bekleniyor</span>}
                   {visit.can_reopen && visit.verification_available !== false &&
                     <Button variant="outline" disabled={disabled}
                       onClick={() => setReopening({ visitId: visit.id, outcome: 'NO_SHOW', note: '' })}>

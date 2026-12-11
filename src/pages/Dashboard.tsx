@@ -38,6 +38,7 @@ import {
   Fingerprint
 } from 'lucide-react';
 import { BusinessDnaConsentModal } from '../components/BusinessDnaConsentModal';
+import { MemberFormsPrompt } from '../components/MemberFormsPrompt';
 
 const inactivePilotAccountStatuses = ['RESTRICTED', 'SUSPENDED', 'INACTIVE', 'UNSUBSCRIBED'];
 
@@ -102,7 +103,10 @@ function PilotMemberHome({ userId, name, accountStatus }: { userId: string; name
   }, [revision, userId]);
 
   if (orientation?.status === 'MEMBER') {
-    return <MemberDashboard membershipPilot orientation={orientation} />;
+    return <>
+      <div className="mx-auto max-w-6xl px-4 pt-4 empty:hidden sm:px-6"><MemberFormsPrompt /></div>
+      <MemberDashboard membershipPilot orientation={orientation} />
+    </>;
   }
   if (!orientation && !refreshing && !failure && inactivePilotAccountStatuses.includes(accountStatus ?? '')) {
     return <MemberDashboard membershipPilot />;
@@ -115,6 +119,7 @@ function PilotMemberHome({ userId, name, accountStatus }: { userId: string; name
       </div>}
       {orientation ? <>
         <NewMemberStart name={name} orientation={orientation} onRefresh={refresh} refreshing={refreshing} />
+        <MemberFormsPrompt />
         <div id="my-groups" className="scroll-mt-24"><GroupMembersWidget /></div>
         <QuickActions />
       </> : refreshing && !failure ? <p role="status">Üyelik adımları yükleniyor…</p>

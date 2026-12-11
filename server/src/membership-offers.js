@@ -29,11 +29,11 @@ const expiredOfferToRenew = `EXISTS (SELECT 1 FROM membership_offers expired WHE
   AND expired.superseded_at IS NULL AND expired.revoked_at IS NULL AND expired.activation_status IS NULL
   AND expired.expires_at<=now() AND NOT ${renewalPaymentPending('u.id')})`;
 
-async function requirePresident(client, groupId, actorId) {
-  const president = await client.query(`SELECT 1 FROM group_members chair
-    JOIN users actor ON actor.id=chair.user_id AND actor.account_status='ACTIVE'
-    WHERE chair.group_id=$1 AND chair.user_id=$2 AND chair.status='ACTIVE' AND chair.role='PRESIDENT'`, [groupId, actorId]);
-  if (!president.rowCount) throw groupError('PRESIDENT_REQUIRED', 'Kararı yalnızca ilgili grup başkanı verebilir.', 403);
+// Ziyaret ve üyelik kararını yönetici veya ilgili grubun başkanı verir.
+async function requireDecider(client, groupId, actorId) {
+  if (!(await visitPermission(client, groupId, actorId)).enabled) {
+    throw groupError('DECIDER_REQUIRED', 'Kararı yalnızca yönetici veya ilgili grup başkanı verebilir.', 403);
+  }
 }
 
 async function visitPermission(client, groupId, actorId) {
@@ -41,7 +41,7 @@ async function visitPermission(client, groupId, actorId) {
     SELECT 1 FROM group_members WHERE group_id=$1 AND user_id=u.id AND status='ACTIVE' AND role='PRESIDENT'
   ) AS president FROM users u WHERE id=$2 AND account_status='ACTIVE'`, [groupId, actorId]);
   if (!actor?.admin && !actor?.president) return { enabled: false };
-  return { enabled: true, canDecide: actor.president };
+  return { enabled: true, admin: actor.admin, chair: actor.president };
 }
 
 function pilotVisitsFrom() {
@@ -498,7 +498,7 @@ export function installMembershipOffers(app, { pool, authenticateToken, membersh
           (v.status IN ('NO_SHOW','CANCELLED') AND r.granted_at>=$2)) AND v.group_id=$1
         ORDER BY (v.id IS NOT DISTINCT FROM $3::uuid) DESC,approved,v.visited_at DESC,v.id LIMIT 100`,
       [groupId, cutover, selectedVisit])).rows;
-      return { enabled: true, visits, canDecide: permission.canDecide };
+      return { enabled: true, visits, admin: permission.admin };
     })(req, res);
   });
   app.get('/api/membership/visit-tasks', authenticateToken, async (req, res) => {
@@ -544,7 +544,7 @@ export function installMembershipOffers(app, { pool, authenticateToken, membersh
     if (!isUuid(groupId) || !isUuid(visitId)) throw unavailable();
     const cutover = pilotVisitsFrom();
     return inGroupTransaction(pool, async client => {
-      await requirePresident(client, groupId, req.user.id);
+      await requireDecider(client, groupId, req.user.id);
       const visit = await client.query(`SELECT v.id ${candidateVisit} AND v.group_id=$1 AND v.id=$3 AND v.visited_at<=now()
         FOR UPDATE OF v`, [groupId, cutover, visitId]);
       if (!visit.rowCount) throw groupError('VISIT_UNAVAILABLE', 'Doğrulanabilecek ziyaret kaydı bulunamadı.', 404);
@@ -569,7 +569,7 @@ export function installMembershipOffers(app, { pool, authenticateToken, membersh
       throw groupError('OFFER_SETTINGS_REQUIRED', 'Teklif ayarları tamamlanmamış.', 503);
     }
     return inGroupTransaction(pool, async client => {
-      await requirePresident(client, groupId, req.user.id);
+      await requireDecider(client, groupId, req.user.id);
       const candidate = (await client.query(`SELECT u.id AS user_id,u.profession
         ${candidateVisit} AND v.group_id=$1 AND v.id=$3 AND v.visited_at<=now() AND v.status='ATTENDED' AND ${visitVerified}
         FOR UPDATE OF v`, [groupId, cutover, visitId])).rows[0];

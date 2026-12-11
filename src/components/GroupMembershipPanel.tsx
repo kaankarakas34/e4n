@@ -70,7 +70,7 @@ export function GroupMembershipPanel({ groupId, onChanged, initialVisitEmail }: 
     </>}
     {section === 'new-member' && permission?.enabled && <>
       <MembershipIntroTasks groupId={groupId} showEmpty />
-      {permission.canDecide && <OrientationReviewTasks groupId={groupId} />}
+      {permission.chair && <OrientationReviewTasks groupId={groupId} />}
     </>}
     {section === 'tracking' && permission?.enabled && <MembershipJourneyTracker groupId={groupId} />}
   </section>;

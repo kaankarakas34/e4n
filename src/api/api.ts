@@ -873,7 +873,7 @@ export const api = {
       method: 'POST', body: JSON.stringify({ termsVersion }),
     });
   },
-  async getMembershipApprovals(groupId: string, visitId?: string): Promise<{ enabled: false } | { enabled: true; canDecide?: boolean; visits: Array<{
+  async getMembershipApprovals(groupId: string, visitId?: string): Promise<{ enabled: false } | { enabled: true; admin?: boolean; visits: Array<{
     id: string; name: string; profession: string; visited_at: string; approved: boolean; attendance_verified: boolean;
     verification_available?: boolean;
     offer_status?: VisitOfferStatus | null;
@@ -911,7 +911,7 @@ export const api = {
     });
   },
   async getVisitRightPermission(groupId: string, ownerId?: string):
-    Promise<{ enabled: false } | { enabled: true; canDecide: boolean }> {
+    Promise<{ enabled: false } | { enabled: true; admin: boolean; chair: boolean }> {
     return await request('/groups/' + encodeURIComponent(groupId) + '/visit-rights', undefined, false, ownerId);
   },
   async grantMembershipVisit(groupId: string, email: string) {
@@ -1870,3 +1870,48 @@ export const groupApplicationTransport = {
 };
 
 export const webActivitiesTransport = { read: () => request('/me/web-activities') };
+
+/* Üye formları */
+export type MemberFormQuestion = {
+  id: string; type: 'SHORT' | 'LONG' | 'SINGLE' | 'MULTI' | 'SCALE';
+  label: string; required: boolean; options?: string[];
+};
+export type MemberFormDefinition = {
+  title: string; description: string; questions: MemberFormQuestion[]; openAfterDays: number; published: boolean;
+};
+export type MemberFormAnswers = Record<string, string | number | string[]>;
+export type AdminMemberForm = MemberFormDefinition & { id: string; started: number; completed: number };
+export type MyMemberForm = MemberFormDefinition & { id: string; answers: MemberFormAnswers; completedAt: string | null };
+export type MemberFormResponse = {
+  userId: string; name: string; email: string; answers: MemberFormAnswers; completedAt: string | null; updatedAt: string;
+};
+
+export const memberFormsApi = {
+  mine(): Promise<{ enabled: false } | { enabled: true; forms: MyMemberForm[]; later: number; nextOpensAt: string | null }> {
+    return request('/member-forms');
+  },
+  save(id: string, answers: MemberFormAnswers, complete: boolean): Promise<{ completedAt: string | null }> {
+    return request(`/member-forms/${encodeURIComponent(id)}/response`, { method: 'PUT', body: JSON.stringify({ answers, complete }) });
+  },
+  adminList(): Promise<{ forms: AdminMemberForm[] }> {
+    return request('/admin/member-forms');
+  },
+  adminSave(form: MemberFormDefinition, id?: string): Promise<{ form: MemberFormDefinition & { id: string } }> {
+    return request(`/admin/member-forms${id ? '/' + encodeURIComponent(id) : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(form) });
+  },
+  adminDelete(id: string): Promise<{ deleted: true }> {
+    return request(`/admin/member-forms/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+  adminResponses(id: string): Promise<{ responses: MemberFormResponse[] }> {
+    return request(`/admin/member-forms/${encodeURIComponent(id)}/responses`);
+  },
+};
+
+export function memberFormError(error: unknown, fallback: string): string {
+  try {
+    const body = JSON.parse((error as { responseBody?: string }).responseBody ?? '');
+    return typeof body.error === 'string' ? body.error : fallback;
+  } catch {
+    return fallback;
+  }
+}

@@ -31,7 +31,7 @@ export function MembershipPathway({ jobs, loading, failed, more, retry }: {
     <section ref={root} aria-label="Üyelik hattı" aria-busy={loading}>
       <h2 className="max-w-3xl font-display text-4xl font-black leading-[0.95] tracking-[-0.05em] sm:text-6xl"><Reveal key={loading ? 'wait' : 'ready'}>{headline}</Reveal></h2>
       <p className="mt-3 max-w-xl text-e4n-muted">
-        <Reveal blur>Adayların üyeliğe giden yolu. Kırmızı kenarlı olanlar sende bekliyor; diğerleri adayda veya grup başkanında.</Reveal>
+        <Reveal blur>Adayların üyeliğe giden yolu. Kırmızı kenarlı olanlar sende bekliyor; diğerleri adayda.</Reveal>
       </p>
       {loading && <Loading label="Adaylar okunuyor..." rows={2} />}
       {failed.length > 0 && (

@@ -75,8 +75,8 @@ function nextStep({ offer, visitRight, offerClosed, introRequest, blockedPayment
     detail: 'Size uygun saati takvimden seçin. Görüşmeyi yapıp yönetim onayladığında üyelik işlemleriniz açılır.',
   };
   if (visitRight.visit_status === 'ATTENDED') return {
-    title: 'Grup başkanının kararı bekleniyor',
-    detail: 'Ziyaretiniz doğrulandı. Grup başkanı üyelik kararını verdiğinde bu ekran güncellenir.',
+    title: 'Üyelik kararı bekleniyor',
+    detail: 'Ziyaretiniz doğrulandı. Yönetim veya grup başkanı üyelik kararını verdiğinde bu ekran güncellenir.',
   };
   if (visitRight.visit_status === 'NO_SHOW') return {
     title: 'Ziyarete katılmadınız',

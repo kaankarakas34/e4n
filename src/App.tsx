@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from './api/api';
 import { Button } from './shared/Button';
 import { useAuthStore } from './stores/authStore';
+import { publicPage } from './boot';
 import { LandingPage } from './pages/LandingPage';
 const MembershipHistory = React.lazy(() => import('./pages/MembershipHistory').then(m => ({ default: m.MembershipHistory })));
 const MembershipRecords = React.lazy(() => import('./pages/MembershipRecords').then(m => ({ default: m.MembershipRecords })));
@@ -48,7 +49,7 @@ const GroupManagerDashboard = React.lazy(() => import('./pages/GroupManagerDashb
 const MessagesPage = React.lazy(() => import('./pages/MessagesPage').then(m => ({ default: m.MessagesPage })));
 const PublicProfile = React.lazy(() => import('./pages/PublicProfile').then(m => ({ default: m.PublicProfile })));
 const Navigation = React.lazy(() => import('./shared/Navigation').then(m => ({ default: m.Navigation })));
-const PublicEventsPage = React.lazy(() => import('./pages/PublicEventsPage').then(m => ({ default: m.PublicEventsPage })));
+const PublicEventsPage = publicPage('PublicEventsPage');
 const AdminReports = React.lazy(() => import('./pages/AdminReports'));
 const AdminEmailSettings = React.lazy(() => import('./pages/AdminEmailSettings').then(m => ({ default: m.AdminEmailSettings })));
 const MeetingTimer = React.lazy(() => import('./pages/MeetingTimer').then(m => ({ default: m.MeetingTimer })));
@@ -65,38 +66,38 @@ const AdminSupportTickets = React.lazy(() => import('./pages/AdminSupportTickets
 const AdminProfessions = React.lazy(() => import('./pages/AdminProfessions').then(m => ({ default: m.AdminProfessions })));
 const CreatePassword = React.lazy(() => import('./pages/CreatePassword').then(m => ({ default: m.CreatePassword })));
 const PendingApproval = React.lazy(() => import('./pages/PendingApproval').then(m => ({ default: m.PendingApproval })));
-const DistanceSellingContract = React.lazy(() => import('./pages/DistanceSellingContract').then(m => ({ default: m.DistanceSellingContract })));
-const CancellationRefundPolicy = React.lazy(() => import('./pages/CancellationRefundPolicy').then(m => ({ default: m.CancellationRefundPolicy })));
-const PreInformationForm = React.lazy(() => import('./pages/PreInformationForm').then(m => ({ default: m.PreInformationForm })));
-const PrivacyPolicy = React.lazy(() => import('./pages/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })));
-const CookiePolicy = React.lazy(() => import('./pages/CookiePolicy').then(m => ({ default: m.CookiePolicy })));
-const TermsOfUse = React.lazy(() => import('./pages/TermsOfUse').then(m => ({ default: m.TermsOfUse })));
+const DistanceSellingContract = publicPage('DistanceSellingContract');
+const CancellationRefundPolicy = publicPage('CancellationRefundPolicy');
+const PreInformationForm = publicPage('PreInformationForm');
+const PrivacyPolicy = publicPage('PrivacyPolicy');
+const CookiePolicy = publicPage('CookiePolicy');
+const TermsOfUse = publicPage('TermsOfUse');
 const AdminBlogs = React.lazy(() => import('./pages/AdminBlogs').then(m => ({ default: m.AdminBlogs })));
 const AdminBlogEditor = React.lazy(() => import('./pages/AdminBlogEditor').then(m => ({ default: m.AdminBlogEditor })));
-const BlogListPage = React.lazy(() => import('./pages/BlogListPage').then(m => ({ default: m.BlogListPage })));
+const BlogListPage = publicPage('BlogListPage');
 const BlogPostPage = React.lazy(() => import('./pages/BlogPostPage').then(m => ({ default: m.BlogPostPage })));
 import { NotFound } from './pages/NotFound';
 import { MainPublicLayout } from './components/MainPublicLayout';
 import { AuthShell } from './components/AuthShell';
-const E4NNedir = React.lazy(() => import('./pages/E4NNedir').then(m => ({ default: m.E4NNedir })));
-const NasilCalisir = React.lazy(() => import('./pages/NasilCalisir').then(m => ({ default: m.NasilCalisir })));
-const Uyelik = React.lazy(() => import('./pages/Uyelik').then(m => ({ default: m.Uyelik })));
-const Hakkimizda = React.lazy(() => import('./pages/Hakkimizda').then(m => ({ default: m.Hakkimizda })));
-const SSS = React.lazy(() => import('./pages/SSS').then(m => ({ default: m.SSS })));
-const Topluluklarimiz = React.lazy(() => import('./pages/Topluluklarimiz').then(m => ({ default: m.Topluluklarimiz })));
-const ContactPage = React.lazy(() => import('./pages/ContactPage').then(m => ({ default: m.ContactPage })));
-const KVKK = React.lazy(() => import('./pages/KVKK').then(m => ({ default: m.KVKK })));
-const KapaliGruplar = React.lazy(() => import('./pages/KapaliGruplar').then(m => ({ default: m.KapaliGruplar })));
-const ShufflePage = React.lazy(() => import('./pages/ShufflePage').then(m => ({ default: m.ShufflePage })));
-const KatilimIlkeleri = React.lazy(() => import('./pages/KatilimIlkeleri').then(m => ({ default: m.KatilimIlkeleri })));
-const BirebirNetworking = React.lazy(() => import('./pages/BirebirNetworking').then(m => ({ default: m.BirebirNetworking })));
-const BusinessNetworkingPage = React.lazy(() => import('./pages/BusinessNetworkingPage').then(m => ({ default: m.BusinessNetworkingPage })));
-const IsCevresiNasilGenisletilirPage = React.lazy(() => import('./pages/IsCevresiNasilGenisletilirPage').then(m => ({ default: m.IsCevresiNasilGenisletilirPage })));
-const ProfesyonelIsAgiNasilKurulurPage = React.lazy(() => import('./pages/ProfesyonelIsAgiNasilKurulurPage').then(m => ({ default: m.ProfesyonelIsAgiNasilKurulurPage })));
-const NetworkingKartvizitFarkiPage = React.lazy(() => import('./pages/NetworkingKartvizitFarkiPage').then(m => ({ default: m.NetworkingKartvizitFarkiPage })));
-const NetworkingSatisFarkiPage = React.lazy(() => import('./pages/NetworkingSatisFarkiPage').then(m => ({ default: m.NetworkingSatisFarkiPage })));
-const CityNetworkingPage = React.lazy(() => import('./pages/CityNetworkingPage').then(m => ({ default: m.CityNetworkingPage })));
-const MemberHandbook = React.lazy(() => import('./pages/MemberHandbook').then(m => ({ default: m.MemberHandbook })));
+const E4NNedir = publicPage('E4NNedir');
+const NasilCalisir = publicPage('NasilCalisir');
+const Uyelik = publicPage('Uyelik');
+const Hakkimizda = publicPage('Hakkimizda');
+const SSS = publicPage('SSS');
+const Topluluklarimiz = publicPage('Topluluklarimiz');
+const ContactPage = publicPage('ContactPage');
+const KVKK = publicPage('KVKK');
+const KapaliGruplar = publicPage('KapaliGruplar');
+const ShufflePage = publicPage('ShufflePage');
+const KatilimIlkeleri = publicPage('KatilimIlkeleri');
+const BirebirNetworking = publicPage('BirebirNetworking');
+const BusinessNetworkingPage = publicPage('BusinessNetworkingPage');
+const IsCevresiNasilGenisletilirPage = publicPage('IsCevresiNasilGenisletilirPage');
+const ProfesyonelIsAgiNasilKurulurPage = publicPage('ProfesyonelIsAgiNasilKurulurPage');
+const NetworkingKartvizitFarkiPage = publicPage('NetworkingKartvizitFarkiPage');
+const NetworkingSatisFarkiPage = publicPage('NetworkingSatisFarkiPage');
+const CityNetworkingPage = publicPage('CityNetworkingPage');
+const MemberHandbook = publicPage('MemberHandbook');
 const MembershipActivationPage = React.lazy(() => import('./pages/MembershipActivationPage').then(m => ({ default: m.MembershipActivationPage })));
 const BusinessDnaPage = React.lazy(() => import('./pages/BusinessDnaPage').then(m => ({ default: m.BusinessDnaPage })));
 import { RouteMetadata } from './seo/RouteMetadata';
@@ -182,16 +183,17 @@ const ProtectedLayout = () => {
 };
 
 function App() {
-  const { user, checkAuth, isLoading } = useAuthStore();
+  const { user, token, checkAuth, isLoading } = useAuthStore();
 
   useEffect(() => {
     checkAuth();
   }, [checkAuth]);
 
-  if (isLoading) {
+  // Kayıtlı oturum arka planda doğrulanır; ekran yalnız kullanıcı bilgisi hiç yoksa bekler.
+  if (isLoading && token && !user) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-red-600"></div>
+      <div role="status" aria-label="Yükleniyor" className="min-h-screen flex items-center justify-center bg-[#050505]">
+        <div className="animate-spin rounded-full h-10 w-10 border-2 border-[#292929] border-t-[#E31B23]"></div>
       </div>
     );
   }
@@ -199,9 +201,9 @@ function App() {
   return (
     <BrowserRouter>
       <RouteMetadata />
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen bg-[#050505]">
         <ErrorBoundary>
-          <React.Suspense fallback={<div role="status" className="p-8 text-center">Sayfa yükleniyor…</div>}>
+          <React.Suspense fallback={<div role="status" className="min-h-screen p-8 text-center text-[#8B8B94]">Sayfa yükleniyor…</div>}>
           <Routes>
             {/* Public Routes */}
             <Route element={<PublicLayout />}>

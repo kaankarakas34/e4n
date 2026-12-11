@@ -5,6 +5,7 @@ import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 import { Flip } from 'gsap/Flip';
 import { still } from '../shared/motion';
+import { alreadyShown } from '../boot';
 import poster from '../assets/seo/biz_kimiz_network.webp';
 
 gsap.registerPlugin(useGSAP, Flip);
@@ -28,7 +29,7 @@ export function SeatTable() {
 
   useGSAP(() => {
     if (still()) return;
-    gsap.from('.seat', { scale: 0, opacity: 0, duration: 0.5, delay: 0.5, stagger: 0.035, ease: 'back.out(2.5)' });
+    if (!alreadyShown(root.current)) gsap.from('.seat', { scale: 0, opacity: 0, duration: 0.5, delay: 0.5, stagger: 0.035, ease: 'back.out(2.5)' });
     // Ziyaretçi seçim yapana kadar koltuklar sırayla tanıtılır.
     const timer = window.setInterval(() => { if (!stop.current) setPick((p) => (p + 1) % JOBS.length); }, 2200);
     return () => window.clearInterval(timer);
@@ -81,12 +82,12 @@ export function Shuffler() {
   }, { dependencies: [order] });
   return (
     <div>
-      <div ref={root} aria-hidden="true" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div ref={root} aria-hidden="true" className="grid grid-cols-3 gap-2 sm:gap-4">
         {['A', 'B', 'C'].map((name, group) => (
-          <div key={name} className="rounded-[24px] border border-[#292929] bg-[#111111] p-5">
+          <div key={name} className="rounded-[18px] border border-[#292929] bg-[#111111] p-3 sm:rounded-[24px] sm:p-5">
             <p className="text-sm font-semibold text-[#A1A1AA]">Grup {name}</p>
-            <div className="mt-4 grid grid-cols-4 justify-items-center gap-3">
-              {order.slice(group * 12, group * 12 + 12).map((id) => <span key={id} data-flip-id={id} className={`h-8 w-8 rounded-full ${id < 12 ? 'bg-[#E31B23]' : 'bg-[#F5F5F5]'}`} />)}
+            <div className="mt-3 grid grid-cols-3 justify-items-center gap-2 sm:mt-4 sm:grid-cols-4 sm:gap-3">
+              {order.slice(group * 12, group * 12 + 12).map((id) => <span key={id} data-flip-id={id} className={`h-5 w-5 rounded-full sm:h-8 sm:w-8 ${id < 12 ? 'bg-[#E31B23]' : 'bg-[#F5F5F5]'}`} />)}
             </div>
           </div>
         ))}

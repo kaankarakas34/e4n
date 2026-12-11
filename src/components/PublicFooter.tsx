@@ -4,11 +4,11 @@ import { Logo } from '../shared/Logo';
 
 export function PublicFooter() {
   return (
-    <footer className="bg-white border-t border-gray-200 pt-16 pb-10">
+    <footer className="bg-white border-t border-gray-200 pt-12 pb-24 sm:pt-16 sm:pb-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 mb-12">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-x-5 gap-y-8 sm:gap-10 mb-12">
           {/* Logo & Brand Message */}
-          <div className="lg:col-span-1">
+          <div className="col-span-2 sm:col-span-2 lg:col-span-1">
             <Link to="/" className="inline-block mb-4">
               <Logo className="h-8 w-auto cursor-pointer" />
             </Link>
@@ -37,8 +37,8 @@ export function PublicFooter() {
 
           {/* Kolon 1: E4N */}
           <div>
-            <div className="font-bold text-gray-900 mb-4 text-sm uppercase tracking-wider">E4N</div>
-            <ul className="space-y-2.5 text-sm text-gray-600">
+            <div className="font-bold text-gray-900 mb-3 text-xs sm:text-sm uppercase tracking-wider">E4N</div>
+            <ul className="space-y-1 text-[13px] sm:text-sm text-gray-600 [&_a]:inline-block [&_a]:py-1.5">
               <li><Link to="/e4n-nedir" className="hover:text-red-600 transition-colors">E4N Nedir?</Link></li>
               <li><Link to="/nasil-calisir" className="hover:text-red-600 transition-colors">Nasıl Çalışır?</Link></li>
               <li><Link to="/kapali-gruplar" className="hover:text-red-600 transition-colors">Kapalı Gruplar</Link></li>
@@ -50,8 +50,8 @@ export function PublicFooter() {
 
           {/* Kolon 2: Topluluk ve Etkinlikler */}
           <div>
-            <div className="font-bold text-gray-900 mb-4 text-sm uppercase tracking-wider">Topluluk ve Etkinlikler</div>
-            <ul className="space-y-2.5 text-sm text-gray-600">
+            <div className="font-bold text-gray-900 mb-3 text-xs sm:text-sm uppercase tracking-wider">Topluluk ve Etkinlikler</div>
+            <ul className="space-y-1 text-[13px] sm:text-sm text-gray-600 [&_a]:inline-block [&_a]:py-1.5">
               <li><Link to="/topluluklarimiz" className="hover:text-red-600 transition-colors">Loncalar</Link></li>
               <li><Link to="/etkinlikler" className="hover:text-red-600 transition-colors">Etkinlikler</Link></li>
               <li><Link to="/birebir-networking" className="hover:text-red-600 transition-colors">Birebir Görüşmeler</Link></li>
@@ -63,8 +63,8 @@ export function PublicFooter() {
 
           {/* Kolon 3: Yardım */}
           <div>
-            <div className="font-bold text-gray-900 mb-4 text-sm uppercase tracking-wider">Yardım</div>
-            <ul className="space-y-2.5 text-sm text-gray-600">
+            <div className="font-bold text-gray-900 mb-3 text-xs sm:text-sm uppercase tracking-wider">Yardım</div>
+            <ul className="space-y-1 text-[13px] sm:text-sm text-gray-600 [&_a]:inline-block [&_a]:py-1.5">
               <li><Link to="/sikca-sorulan-sorular" className="hover:text-red-600 transition-colors">Sıkça Sorulan Sorular</Link></li>
               <li><Link to="/iletisim" className="hover:text-red-600 transition-colors">İletişim</Link></li>
               <li><Link to="/uyelik" className="hover:text-red-600 transition-colors">Üyelik Koşulları</Link></li>
@@ -73,8 +73,8 @@ export function PublicFooter() {
 
           {/* Kolon 4: Yasal Bilgiler */}
           <div>
-            <div className="font-bold text-gray-900 mb-4 text-sm uppercase tracking-wider">Yasal Bilgiler</div>
-            <ul className="space-y-2.5 text-sm text-gray-600">
+            <div className="font-bold text-gray-900 mb-3 text-xs sm:text-sm uppercase tracking-wider">Yasal Bilgiler</div>
+            <ul className="space-y-1 text-[13px] sm:text-sm text-gray-600 [&_a]:inline-block [&_a]:py-1.5">
               <li><Link to="/kullanim-kosullari" className="hover:text-red-600 transition-colors">Kullanım Koşulları</Link></li>
               <li><Link to="/gizlilik-politikasi" className="hover:text-red-600 transition-colors">Gizlilik Politikası</Link></li>
               <li><Link to="/kvkk" className="hover:text-red-600 transition-colors">KVKK Aydınlatma Metni</Link></li>

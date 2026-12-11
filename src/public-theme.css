@@ -239,9 +239,15 @@
 
 /* Başlıklar aşağıdan yükselir; "animasyonları azalt" açıksa durur. */
 @media (prefers-reduced-motion: no-preference) {
-  .e4n-public:not(:has(.e4n-home)) main h1 { animation: e4n-rise 0.8s cubic-bezier(0.16, 1, 0.3, 1) both; }
   @supports (animation-timeline: view()) {
     .e4n-public:not(:has(.e4n-home)) main h2 { animation: e4n-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
   }
 }
 @keyframes e4n-rise { from { opacity: 0; transform: translateY(32px); } to { opacity: 1; transform: none; } }
+
+/* Telefon: bölüm boşlukları sıkışır, en küçük yazı 12px olur, dokunma alanları büyür. */
+@media (max-width: 639px) {
+  .e4n-public:not(:has(.e4n-home)) main section:is([class~='py-16'], [class~='py-20'], [class~='py-24'], [class~='py-28']) { padding-top: 3rem; padding-bottom: 3rem; }
+  .e4n-public main [class*='text-[10px]'], .e4n-public main [class*='text-[11px]'] { font-size: 12px; }
+  .e4n-public footer a { min-height: 32px; }
+}

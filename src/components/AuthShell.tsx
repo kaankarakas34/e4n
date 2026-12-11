@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { Link, Outlet } from 'react-router-dom';
 import { Logo } from '../shared/Logo';
 
@@ -25,7 +26,7 @@ export function AuthShell() {
         <header className="px-4 pt-5 lg:hidden">
           <Link to="/" aria-label="Ana sayfa" className="inline-block rounded-md"><Logo /></Link>
         </header>
-        <div data-auth-body><Outlet /></div>
+        <div data-auth-body><Suspense fallback={<div role="status" aria-label="Yükleniyor" className="min-h-screen" />}><Outlet /></Suspense></div>
       </div>
     </div>
   );

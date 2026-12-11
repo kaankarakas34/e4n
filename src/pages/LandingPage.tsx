@@ -5,6 +5,7 @@ import { SEO } from '../components/SEO';
 import { api } from '../api/api';
 import { Decor, IntroVideo, SeatTable, Shuffler } from '../components/LandingParts';
 import { still } from '../shared/motion';
+import { alreadyShown } from '../boot';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
@@ -73,6 +74,7 @@ export function LandingPage() {
     if (still()) return;
     // Başlıklar ekrana girince kelime kelime yükselir.
     gsap.utils.toArray<HTMLElement>('.split').forEach((el) => {
+      if (alreadyShown(el)) return;
       SplitText.create(el, { type: 'words', mask: 'words', wordsClass: 'w', autoSplit: true,
         onSplit: (split) => gsap.from(split.words, { yPercent: 115, duration: 0.9, ease: 'power4.out', stagger: 0.06, scrollTrigger: { trigger: el, start: 'top 88%' } }) });
     });
@@ -146,7 +148,7 @@ export function LandingPage() {
         <Decor src="07-community-red" className="right-5 top-28 w-12 opacity-80 lg:bottom-10 lg:left-[40%] lg:right-auto lg:top-auto lg:w-16" drift={60} />
       </section>
 
-      <section className={`${wrap} relative isolate py-24`}>
+      <section className={`${wrap} relative isolate py-14 lg:py-24`}>
         <Decor src="g04-four-way" className="-right-12 top-4 w-[180px] opacity-60 lg:right-0 lg:top-0 lg:w-[380px]" />
         <h2 className={h2}>Event4Network nedir?</h2>
         <p className="mt-4 max-w-2xl text-[clamp(18px,2.2vw,26px)] font-medium text-[#A1A1AA]">Tanışarak başlayan, güvenle büyüyen bir iş çevresi.</p>
@@ -160,7 +162,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section id="ziyaret" className={`${wrap} relative isolate grid gap-12 py-24 lg:grid-cols-[1fr_1.1fr]`}>
+      <section id="ziyaret" className={`${wrap} relative isolate grid gap-12 py-14 lg:py-24 lg:grid-cols-[1fr_1.1fr]`}>
         <div className="lg:sticky lg:top-32 lg:self-start">
           <p className="mb-3 text-sm font-bold text-[#E31B23]">Gelin, ilk önce ziyaretçi olun!</p>
           <h2 className={h2}>Önce gelin, görün. Sonra karar verin.</h2>
@@ -183,16 +185,16 @@ export function LandingPage() {
         </ol>
       </section>
 
-      <section id="yollar" className="relative isolate overflow-hidden py-24">
-        <Decor src="p02-referral-flow" className="-right-40 -top-10 w-[420px] opacity-30 lg:-right-32 lg:-top-24 lg:w-[620px]" drift={20} />
+      <section id="yollar" className="relative isolate overflow-hidden py-14 lg:py-24">
+        <Decor src="p02-referral-flow" className="hidden opacity-30 lg:block lg:-right-32 lg:-top-24 lg:w-[620px]" drift={20} />
         <div className={wrap}>
           <h2 className={`${h2} max-w-2xl`}>Tek çevre, üç ayrı kapı.</h2>
-          <ul className="mt-12 border-t border-[#292929]">
+          <ul className="mt-8 border-t border-[#292929] md:mt-12">
             {WAYS.map((way) => (
               <li key={way.title} className="border-b border-[#292929]">
                 <Link to={way.path} className="group relative block overflow-hidden">
                   <span aria-hidden="true" className="absolute inset-0 origin-bottom scale-y-0 bg-[#D00000] transition-transform duration-500 ease-out group-hover:scale-y-100 group-focus-visible:scale-y-100" />
-                  <span className="relative grid gap-3 px-2 py-9 md:grid-cols-[1.1fr_1.3fr_auto] md:items-center md:gap-8">
+                  <span className="relative grid gap-3 px-2 py-6 md:py-9 md:grid-cols-[1.1fr_1.3fr_auto] md:items-center md:gap-8">
                     <span role="heading" aria-level={3} className="flex items-center gap-4 text-[clamp(30px,4vw,52px)] font-black tracking-[-0.045em]">
                       <img src={`/brand/${way.icon}-white.svg`} alt="" loading="lazy" className="h-10 w-10 flex-none lg:h-14 lg:w-14" />{way.title}
                     </span>
@@ -207,7 +209,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section className={`${wrap} relative isolate grid gap-10 py-24 lg:grid-cols-2`}>
+      <section className={`${wrap} relative isolate grid gap-10 py-14 lg:py-24 lg:grid-cols-2`}>
         <Decor src="g05-opportunity-target" className="-right-16 top-0 w-[200px] opacity-30 lg:-right-24 lg:w-[380px]" />
         <h2 className={h2}>Küçük gruplarda birbirinizin işini daha iyi tanıyın.</h2>
         <div className="space-y-4 text-[#A1A1AA]">
@@ -217,7 +219,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section className={`${wrap} relative isolate py-24`}>
+      <section className={`${wrap} relative isolate py-14 lg:py-24`}>
         <Decor src="g08-continuous-loop" className="-right-10 top-2 w-[170px] opacity-50 lg:right-6 lg:top-10 lg:w-[360px]" />
         <Decor src="06-continuity-red" className="-left-6 bottom-0 w-24 opacity-40 lg:-left-20 lg:bottom-6 lg:w-40" drift={50} />
         <h2 className={`${h2} max-w-3xl`}>Dört ayda bir yeni bir masa.</h2>
@@ -226,30 +228,30 @@ export function LandingPage() {
         <Link to="/shuffle" className={textLink}>Shuffle nasıl işler?<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
       </section>
 
-      <section className={`${wrap} relative isolate py-24`}>
+      <section className={`${wrap} relative isolate py-14 lg:py-24`}>
         <Decor src="g06-network-35" className="-right-10 top-4 w-[170px] opacity-40 lg:right-0 lg:w-[340px]" />
         <h2 className={`${h2} max-w-2xl`}>Event4Network size ne sağlar?</h2>
         <p className="mt-5 max-w-2xl text-[#A1A1AA]">{noGuarantee}</p>
-        <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="mt-8 grid gap-3 sm:mt-12 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
           {clubBenefits.map((benefit, i) => (
-            <li key={benefit.title} className="rounded-[24px] border border-[#292929] bg-[#0d0d0d] p-6 transition-all duration-300 hover:-translate-y-1.5 hover:border-[#D00000]">
-              <img src={`/brand/${BENEFIT_ICONS[i]}-red.svg`} alt="" loading="lazy" className="h-14 w-14" />
-              <h3 className="mt-5 text-lg font-extrabold tracking-[-0.02em]">{benefit.title}</h3>
-              <p className="mt-2 text-sm text-[#A1A1AA]">{benefit.text}</p>
+            <li key={benefit.title} className="grid grid-cols-[40px_1fr] gap-x-4 rounded-[20px] border border-[#292929] bg-[#0d0d0d] p-4 transition-all duration-300 hover:-translate-y-1.5 hover:border-[#D00000] sm:block sm:rounded-[24px] sm:p-6">
+              <img src={`/brand/${BENEFIT_ICONS[i]}-red.svg`} alt="" loading="lazy" className="row-span-2 h-10 w-10 sm:h-14 sm:w-14" />
+              <h3 className="text-base font-extrabold tracking-[-0.02em] sm:mt-5 sm:text-lg">{benefit.title}</h3>
+              <p className="mt-1 text-sm text-[#A1A1AA] sm:mt-2">{benefit.text}</p>
             </li>
           ))}
         </ul>
       </section>
 
-      <section className={`${wrap} relative isolate grid gap-12 py-24 lg:grid-cols-2`}>
+      <section className={`${wrap} relative isolate grid gap-12 py-14 lg:py-24 lg:grid-cols-2`}>
         <Decor src="g03-interlocking-routes" className="-bottom-4 -right-12 w-[220px] opacity-50 lg:-right-24 lg:bottom-0 lg:w-[460px]" />
         <div>
           <h2 className={h2}>Kimler için uygun?</h2>
           <p className="mt-5 max-w-lg text-[#A1A1AA]">E4N; iş geliştirmeye zaman ayıran, uzmanlığını açıkça anlatabilen ve karşılıklı katkıya önem veren şirket sahipleri, kurucu ortaklar ve üst düzey yöneticiler için tasarlanır.</p>
-          <ul className="mt-8 flex flex-wrap gap-3">{ROLES.map((role) => <li key={role} className="rounded-full border border-[#3F3F46] bg-[#050505] px-5 py-2.5 text-sm font-semibold">{role}</li>)}</ul>
+          <ul className="mt-8 flex flex-wrap gap-3">{ROLES.map((role) => <li key={role} className="rounded-full border border-[#3F3F46] bg-[#050505] px-4 py-2 text-[13px] font-semibold sm:px-5 sm:py-2.5 sm:text-sm">{role}</li>)}</ul>
           <p className="mt-6 max-w-lg text-sm text-[#A1A1AA]">{companyRequirement}</p>
         </div>
-        <div className="self-start rounded-[28px] border border-[#292929] bg-[#0d0d0d] p-8">
+        <div className="self-start rounded-[28px] border border-[#292929] bg-[#0d0d0d] p-5 sm:p-8">
           <img src="/brand/10-trust-red.svg" alt="" loading="lazy" className="h-16 w-16" />
           <h2 className="mt-5 text-3xl font-black tracking-[-0.045em]">İyi bir iş ağı, düzenli katkıyla gelişir.</h2>
           <p className="mt-4 text-[#A1A1AA]">{scoringActivities}</p>
@@ -258,7 +260,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section className={`${wrap} py-24`}>
+      <section className={`${wrap} py-14 lg:py-24`}>
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div>
             <h2 className={h2}>Etkinliklerde tanışın.</h2>
@@ -287,7 +289,7 @@ export function LandingPage() {
         )}
       </section>
 
-      <section className={`${wrap} relative isolate grid gap-10 py-24 lg:grid-cols-[1fr_1.4fr]`}>
+      <section className={`${wrap} relative isolate grid gap-10 py-14 lg:py-24 lg:grid-cols-[1fr_1.4fr]`}>
         <div>
           <h2 className={h2}>Aklınızdaki sorular.</h2>
           <img src="/brand/g02-trust-junction.svg" alt="" aria-hidden="true" loading="lazy" className="mt-8 hidden w-[300px] lg:block" />
@@ -323,11 +325,11 @@ export function LandingPage() {
       <div
         className={`fixed bottom-6 left-5 sm:left-8 z-40 transition-all duration-500 transform ${
           showFloater ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto' : 'opacity-0 translate-y-10 scale-95 pointer-events-none'
-        } w-[calc(100%-6.75rem)] sm:w-auto max-w-sm sm:max-w-none`}
+        } w-auto`}
       >
         <button
           onClick={() => navigate('/topluluklarimiz')}
-          className="relative w-full flex items-center justify-between sm:justify-start gap-3 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-red-600 via-red-500 to-rose-600 text-white font-bold text-sm sm:text-base shadow-[0_10px_30px_rgba(220,38,38,0.35)] hover:shadow-[0_15px_35px_rgba(220,38,38,0.5)] transition-all duration-300 hover:scale-[1.02] sm:hover:scale-105 active:scale-95 group border border-white/10 overflow-hidden"
+          className="relative w-full flex items-center justify-between sm:justify-start gap-3 px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-full sm:rounded-2xl bg-gradient-to-r from-red-600 via-red-500 to-rose-600 text-white font-bold text-[13px] sm:text-base shadow-[0_10px_30px_rgba(220,38,38,0.35)] hover:shadow-[0_15px_35px_rgba(220,38,38,0.5)] transition-all duration-300 hover:scale-[1.02] sm:hover:scale-105 active:scale-95 group border border-white/10 overflow-hidden"
         >
           <div className="flex items-center gap-2.5">
             <span className="relative flex h-3 w-3 flex-shrink-0">
@@ -337,7 +339,7 @@ export function LandingPage() {
             <Users className="w-5 h-5 text-white/90 group-hover:scale-110 transition-transform flex-shrink-0" />
             <span className="tracking-wide whitespace-nowrap">Topluluklarımıza Katılın</span>
           </div>
-          <ArrowRight className="w-5 h-5 text-white/80 group-hover:translate-x-1 transition-transform ml-1 flex-shrink-0" />
+          <ArrowRight className="hidden sm:block w-5 h-5 text-white/80 group-hover:translate-x-1 transition-transform ml-1 flex-shrink-0" />
         </button>
       </div>
     </div>

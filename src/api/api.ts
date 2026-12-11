@@ -305,13 +305,15 @@ export type OrientationProgramAdmin = {
 };
 export type MembershipOfferState = { mode: 'legacy' } | {
   mode: 'offer'; offer: MembershipOffer | null; visitRight: MembershipVisitRight | null; offerClosed?: true; checkoutPaused?: true;
-  introRequest?: { requestedAt: string | null; localAppointment?: IntroAppointmentSlot; kabumiAppointment?: KabumiIntroAppointment };
+  introRequest?: { requestedAt: string | null; localAppointment?: IntroAppointmentSlot; kabumiAppointment?: CandidateAppointment };
   blockedPayment?: MembershipPaymentSummary;
   pendingPayment?: PendingMembershipPayment;
   failedInvoiceId?: string;
 };
 type IntroAppointmentSlot = { startsAt: string; endsAt: string };
 export type KabumiIntroAppointment = IntroAppointmentSlot & { status: 'confirmed' | 'cancelled'; meetUrl: string | null };
+// Adaya yalnız görüşeceği kişilerin adı gider; yönetim listesinde e-posta da vardır.
+type CandidateAppointment = KabumiIntroAppointment & { hosts?: string[] };
 export type KabumiBooking = KabumiIntroAppointment & {
   id: string; guestName: string; guestEmail: string; guestPhone: string; guestNote: string;
   meetingType: string; hosts: Array<{ name: string; email: string }>; userId: string | null; crmId: string | null;

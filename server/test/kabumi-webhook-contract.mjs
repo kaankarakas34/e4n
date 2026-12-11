@@ -100,6 +100,7 @@ try {
   const candidateOffer = await (await get('/membership/offer', candidate)).json();
   assert.equal(candidateOffer.checkoutPaused, true);
   assert.equal(candidateOffer.introRequest.kabumiAppointment.meetUrl, meetUrl);
+  assert.deepEqual(candidateOffer.introRequest.kabumiAppointment.hosts, ['Sunucu']);
   const otherOffer = await (await get('/membership/offer', other)).json();
   assert.equal(otherOffer.introRequest.kabumiAppointment, undefined);
   const card = await (await get('/admin/membership/intro-requests?request=' + request.id, admin)).json();

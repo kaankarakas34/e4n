@@ -15,7 +15,8 @@ const awaitingVisit = `NOT EXISTS (
 
 const kabumiAppointment = `,(SELECT jsonb_build_object(
     'status',booking.status,'startsAt',booking.starts_at,'endsAt',booking.ends_at,
-    'meetUrl',CASE WHEN booking.status='confirmed' THEN booking.meet_url END)
+    'meetUrl',CASE WHEN booking.status='confirmed' THEN booking.meet_url END,
+    'hosts',(SELECT coalesce(jsonb_agg(host->>'name'),'[]'::jsonb) FROM jsonb_array_elements(booking.hosts) host))
   FROM kabumi_bookings booking
   WHERE request.id IS NOT NULL AND booking.is_intro AND booking.guest_email=lower(btrim(u.email))
     AND (booking.user_id IS NULL OR booking.user_id=u.id)

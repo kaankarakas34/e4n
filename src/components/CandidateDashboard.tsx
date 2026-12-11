@@ -57,9 +57,10 @@ function nextStep({ offer, visitRight, offerClosed, introRequest, blockedPayment
       title: 'Tanışma randevunuz iptal edildi',
       detail: 'Kabumi bağlantısından yeniden tarih seçebilirsiniz.',
     };
+    const hosts = appointment.hosts?.filter(Boolean).join(', ');
     return {
       title: 'Tanışma randevunuz planlandı',
-      detail: visitDate.format(new Date(appointment.startsAt)) + ' – ' + visitDate.format(new Date(appointment.endsAt)) + ' · İstanbul saati',
+      detail: (hosts ? hosts + ' ile randevunuz: ' : 'Randevunuz: ') + visitDate.format(new Date(appointment.startsAt)) + ' (İstanbul saati)',
       meetUrl: appointment.meetUrl,
     };
   }
@@ -115,10 +116,14 @@ export function CandidateDashboard({ name, state, onRefresh }: {
   const [calendar, setCalendar] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(640);
+  const refresh = useRef(onRefresh);
+  refresh.current = onRefresh;
   // Takvim kendi yüksekliğini bildirir; çerçeve ona göre uzar, içinde ayrıca kaydırma olmaz.
   useEffect(() => {
     const resize = (event: MessageEvent) => {
       if (event.origin !== 'https://kabumi.co' || event.source !== frame.current?.contentWindow) return;
+      // Randevu alınır alınmaz ekran kendiliğinden yenilenir.
+      if (event.data?.kabumiBooked === true) refresh.current();
       const next = event.data?.kabumiHeight;
       if (typeof next === 'number' && next > 0) setHeight(next);
     };
@@ -159,24 +164,28 @@ export function CandidateDashboard({ name, state, onRefresh }: {
           {group && <p className="text-sm font-medium text-e4n-muted">{group}</p>}
           <h2 className="text-2xl font-bold tracking-tight">{step.title}</h2>
           <p className="text-e4n-muted">{step.detail}</p>
-          {step.meetUrl && <a className="inline-flex min-h-10 items-center font-semibold underline decoration-e4n-red decoration-2 underline-offset-4"
-            href={step.meetUrl} target="_blank" rel="noreferrer">Google Meet görüşmesine katıl</a>}
+          {step.meetUrl && <p>Görüşme saatinde bu linkten katılacaksınız:{' '}
+            <a className="break-all font-semibold underline decoration-e4n-red decoration-2 underline-offset-4"
+              href={step.meetUrl} target="_blank" rel="noreferrer">{step.meetUrl}</a></p>}
           {step.action && <Link className="inline-flex min-h-10 items-center font-semibold underline decoration-e4n-red decoration-2 underline-offset-4" to="/membership">
             {step.action}
           </Link>}
           {locked && !booked && !calendar && <Button variant="brand" disabled={busy} onClick={openCalendar}>
             {busy ? 'Takvim açılıyor…' : 'Tanışma saatini seç'}
           </Button>}
-          {locked && booked && <p className="text-sm text-e4n-muted">Saati değiştirmek veya iptal etmek için davet e-postanızı kullanın.</p>}
+          {locked && booked && <p className="text-sm text-e4n-muted">
+            Randevu bilgileri {email} adresine e-posta ile gönderilir; gelmediyse spam (gereksiz) klasörünü kontrol ediniz.
+            Takvime eklemek, saati değiştirmek veya iptal etmek için o e-postayı kullanın.
+          </p>}
           {error && <p role="alert" className="text-sm font-semibold">Takvim açılamadı. Durumu yenileyip tekrar deneyin.</p>}
         </div>
         <Button variant="quiet" disabled={busy} onClick={onRefresh}>Durumu yenile</Button>
       </div>
-      {locked && calendar && <div className="-mx-5 mt-5 sm:mx-0">
+      {locked && calendar && !booked && <div className="-mx-5 mt-5 sm:mx-0">
         <iframe ref={frame} src={calendarUrl} title="Tanışma görüşmesi takvimi" style={{ height }}
           className="block w-full border-0 bg-white sm:rounded-xl" />
         <p className="mt-2 px-5 text-sm text-e4n-muted sm:px-0">
-          Saati seçtikten sonra “Durumu yenile”ye basın. Takvim görünmüyorsa{' '}
+          Randevunuz bu ekranda görünmezse “Durumu yenile”ye basın. Takvim görünmüyorsa{' '}
           <a className="font-semibold underline" href={calendarUrl} target="_blank" rel="noreferrer">yeni sekmede açın</a>.
         </p>
       </div>}

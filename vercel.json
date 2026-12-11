@@ -171,6 +171,10 @@
       "destination": "/_app"
     },
     {
+      "source": "/admin/member-forms",
+      "destination": "/_app"
+    },
+    {
       "source": "/membership-history",
       "destination": "/_app"
     },
@@ -684,6 +688,15 @@
     },
     {
       "source": "/membership-history",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/admin/member-forms",
       "headers": [
         {
           "key": "X-Robots-Tag",

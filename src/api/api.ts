@@ -798,11 +798,16 @@ export const api = {
         ...(data.offerClosed === true ? { offerClosed: true } : {}) };
     }
     const offer = data.offer;
+    const prices = ['4_MONTHS', '8_MONTHS', '12_MONTHS'].map(plan => offer?.prices?.[plan]);
+    const adminActivation = offer?.activation_status === 'NEW_MEMBER'
+      && ['admin-hediye', 'admin-dogrudan', 'admin-uzlastirma'].includes(offer.terms_version);
+    const validPrices = prices.every(price => typeof price === 'number' && Number.isFinite(price) && price > 0)
+      || (adminActivation && prices.every(price => price === 0));
     if (!uuid(offer?.id) || !['group_name','terms_version','terms_text'].every(key => typeof offer[key] === 'string')
       || !validTimestamp(offer.expires_at)
       || ![null,'NEW_MEMBER','BLOCKED'].includes(offer.activation_status)
       || !(offer.accepted_at === null || validTimestamp(offer.accepted_at))
-      || !['4_MONTHS','8_MONTHS','12_MONTHS'].every(key => typeof offer.prices?.[key] === 'number' && offer.prices[key] > 0)) {
+      || !validPrices) {
       throw new Error('Üyelik teklifi doğrulanamadı.');
     }
     return { mode: 'offer', offer, visitRight, ...paymentState, ...checkoutState };

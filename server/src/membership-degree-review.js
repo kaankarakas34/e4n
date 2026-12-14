@@ -5,6 +5,36 @@ import { trainingContributionSql } from './membership-training-contribution.js';
 const pageSize = 25;
 
 export function installMembershipDegreeReview(app, { pool, authenticateToken }) {
+  // Admin, giriş adımlarını ve başkan onayını beklemeden üyeyi Derece I'e geçirir.
+  app.post('/api/admin/membership/degree-review/:offerId/approve', authenticateToken, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    if (!membershipPilotEnabled()) return res.status(404).json({ enabled: false });
+    const client = await pool.connect();
+    try {
+      const { offerId } = req.params;
+      if (!isUuid(offerId)) throw groupError('INVALID_OFFER', 'Geçerli bir üye seçin.', 400);
+      await client.query('BEGIN');
+      if (!(await client.query("SELECT 1 FROM users WHERE id=$1 AND role='ADMIN' AND account_status='ACTIVE'", [req.user.id])).rowCount) {
+        throw groupError('FORBIDDEN', 'Bu işlem yalnızca aktif adminler içindir.', 403);
+      }
+      const { rows: [offer] } = await client.query("SELECT user_id FROM membership_offers WHERE id=$1 AND activation_status='NEW_MEMBER' FOR UPDATE", [offerId]);
+      if (!offer) throw groupError('OFFER_NOT_FOUND', 'Üye kaydı bulunamadı.', 404);
+      const { rows: [done] } = await client.query(`INSERT INTO membership_orientation_approvals(offer_id,approved_by,evidence)
+        VALUES($1,$2,'{"adminOverride":true}') ON CONFLICT DO NOTHING RETURNING approved_at`, [offerId, req.user.id]);
+      if (done) {
+        await client.query(`INSERT INTO notifications(user_id,type,title,message,action_url)
+          VALUES($1,'SYSTEM','Derece I üyeliğiniz onaylandı','Üyelik dereceniz yönetim tarafından onaylandı.','/dashboard')`, [offer.user_id]);
+      }
+      await client.query('COMMIT');
+      return res.json({ approved: true });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      return sendGroupMutationError(res, error);
+    } finally {
+      client.release();
+    }
+  });
+
   app.get('/api/admin/membership/degree-review', authenticateToken, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     if (!membershipPilotEnabled()) return res.json({ enabled: false });

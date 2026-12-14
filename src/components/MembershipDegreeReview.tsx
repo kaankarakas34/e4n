@@ -71,6 +71,10 @@ export function MembershipDegreeReview() {
                         <dl className="text-slate-700">
                           <dt className="text-xs">Başkan onayı</dt>
                           <dd>{member.approvedAt ? <ReviewDate value={member.approvedAt} /> : 'Bekliyor'}</dd>
+                          {!member.approvedAt && <Button type="button" size="sm" variant="outline" className="mt-1" onClick={async () => {
+                            if (!confirm(member.name + ' için Derece I verilsin mi? Giriş adımları ve başkan onayı atlanır.')) return;
+                            try { await api.approveDegreeAsAdmin(member.offerId); setRevision(value => value + 1); } catch { alert('Derece verilemedi. Tekrar deneyin.'); }
+                          }}>Derece I ver</Button>}
                         </dl>
                         <dl className="text-slate-700">
                           <dt className="text-xs">Giriş eğitimi katkısı</dt>

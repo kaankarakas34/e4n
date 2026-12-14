@@ -708,6 +708,9 @@ export const api = {
     const path = '/membership/headless-courses/' + encodeURIComponent(courseId) + '/exams/' + encodeURIComponent(examId) + '/attempts';
     return request(path, { method: 'POST', body: JSON.stringify({ requestId, answers }) }, false, ownerId);
   },
+  async approveDegreeAsAdmin(offerId: string) {
+    return await request(`/admin/membership/degree-review/${encodeURIComponent(offerId)}/approve`, { method: 'POST' });
+  },
   async getMembershipDegreeReview(cursor: string | null): Promise<MembershipDegreeReviewPage> {
     const query = cursor ? '?cursor=' + encodeURIComponent(cursor) : '';
     return await request('/admin/membership/degree-review' + query);

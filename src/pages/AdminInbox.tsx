@@ -5,6 +5,7 @@ import { Flip } from 'gsap/Flip';
 import { CountUp, Loading, Reveal, still } from '../shared/motion';
 import { ArrowUpRight } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { JourneyTrain } from '../components/JourneyTrain';
 import { age, stages, useAdminPipeline, type Job } from '../data/adminPipeline';
 import { useAuthStore } from '../stores/authStore';
 import { Button } from '../shared/Button';
@@ -109,16 +110,7 @@ export function AdminInbox() {
             <h2 className="mt-1 break-words font-display text-3xl font-extrabold leading-tight tracking-[-0.04em] sm:text-4xl"><Reveal play={selected.id}>{selected.name}</Reveal></h2>
             <p className="mt-1">{selected.note}</p>
             {selected.stage !== 'support' && (
-              <ol aria-label="Üyelik aşaması" className="mt-5 flex flex-wrap gap-2">
-                {stages.map(stage => (
-                  <li key={stage.id} aria-current={stage.id === selected.stage ? 'step' : undefined}
-                    className={'relative inline-flex h-9 items-center rounded-full px-3.5 text-xs font-medium '
-                      + (stage.id === selected.stage ? 'text-white' : 'bg-e4n-black text-e4n-muted')}>
-                    {stage.id === selected.stage && <span data-flip-id="stage" aria-hidden="true" className="absolute inset-0 rounded-full bg-e4n-red" />}
-                    <span className="relative">{stage.label}</span>
-                  </li>
-                ))}
-              </ol>
+              <JourneyTrain stage={selected.stage} trackKey={selected.id} />
             )}
             <dl className="my-6 grid gap-3 sm:grid-cols-2">
               {selected.details.map(([label, value]) => (

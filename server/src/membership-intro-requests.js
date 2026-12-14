@@ -92,7 +92,7 @@ export async function listIntroRequests(pool, actorId, cutover, {
     SELECT request.requested_at,request.id FROM membership_intro_requests request
     WHERE request.id=$3::uuid AND EXISTS(SELECT 1 FROM permitted)${groupScope}
   ), pending AS (
-    SELECT request.id, u.name, u.email, u.phone, request.requested_at AS "requestedAt"
+    SELECT request.id, u.id AS "userId", u.name, u.email, u.phone, request.requested_at AS "requestedAt"
       ${kabumiAppointmentsEnabled() ? kabumiAppointment : ''}
       ${includeAppointment && appointmentEmail ? ',request.appointment_group_id AS "appointmentGroupId"' : ''}
       ${includeAppointment && appointmentEmail ? `,(SELECT jsonb_build_object(

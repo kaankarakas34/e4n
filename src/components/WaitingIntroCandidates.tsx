@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/api';
 import { Button } from '../shared/Button';
+import { DirectMemberForm } from './DirectMemberForm';
 
 type Candidate = Awaited<ReturnType<typeof api.getWaitingIntroCandidates>>['candidates'][number];
 const dateLabel = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Istanbul' });
@@ -49,6 +50,7 @@ export function WaitingIntroCandidates({ onOpened }: { onOpened?: () => void }) 
             <time dateTime={item.createdAt}>{dateLabel.format(new Date(item.createdAt))}</time></p>
         </div>
         <Button variant="outline" disabled={busy === item.id} onClick={() => open(item.id)}>Tanışma isteğini aç</Button>
+        <DirectMemberForm userId={item.id} name={item.name} onDone={() => { load(); onOpened?.(); }} />
       </li>)}
     </ul>
   </section>;

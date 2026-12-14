@@ -152,6 +152,26 @@ export async function claimOfferPayment(pool, { offerId, userId, plan, amount, r
 }
 
 // The caller holds the group mutation lock and the verified invoice row.
+// Admin, adayı tanışma/ziyaret/ödeme adımlarını atlayarak doğrudan üye yapar.
+export async function placeCandidateAsMember(client, actorId, userId, groupId, plan) {
+  const months = planMonths.get(plan);
+  if (!isUuid(userId) || !isUuid(groupId) || !months) throw groupError('DIRECT_MEMBER_INVALID', 'Aday, grup ve süre seçin.', 400);
+  if (!(await client.query("SELECT 1 FROM users WHERE id=$1 AND role='ADMIN' AND account_status='ACTIVE'", [actorId])).rowCount) {
+    throw groupError('DIRECT_MEMBER_FORBIDDEN', 'Bu işlem için yetkiniz yok.', 403);
+  }
+  const { rows: [user] } = await client.query(`SELECT id,profession FROM users WHERE id=$1 AND role='MEMBER'
+    AND account_status IN ('ACTIVE','UNSUBSCRIBED','PENDING') FOR UPDATE`, [userId]);
+  if (!user) throw groupError('DIRECT_MEMBER_UNAVAILABLE', 'Bu hesap doğrudan üye yapılamaz.', 404);
+  await assertSeat(client, { group_id: groupId, user_id: userId, profession: user.profession });
+  await setMembershipOperationContext(client, actorId, 'MEMBER_STATUS');
+  await client.query(`INSERT INTO group_members(user_id,group_id,status,role) VALUES ($1,$2,'ACTIVE','MEMBER')
+    ON CONFLICT (user_id,group_id) DO UPDATE SET status='ACTIVE',role='MEMBER',joined_at=now()`, [userId, groupId]);
+  await client.query(`UPDATE users SET subscription_plan=$2,
+    subscription_end_date=((now() AT TIME ZONE 'UTC') + make_interval(months=>$3)) AT TIME ZONE 'UTC',
+    account_status='ACTIVE', last_reminder_trigger=NULL WHERE id=$1`, [userId, plan, months]);
+  return { groupId };
+}
+
 export async function activatePaidOffer(client, invoice) {
   const offer = (await client.query('SELECT * FROM membership_offers WHERE id=$1 FOR UPDATE', [invoice.membership_offer_id])).rows[0];
   if (offer?.activation_status === 'NEW_MEMBER') return { status: 'NEW_MEMBER', groupId: offer.group_id };
@@ -305,6 +325,9 @@ export function installMembershipOffers(app, { pool, authenticateToken, membersh
     }
     return inGroupTransaction(pool, client => saveIntroRequest(client, userId, cutover, undefined));
   }));
+  app.post('/api/admin/membership/candidates/:userId/place-member', authenticateToken, route(async req =>
+    inGroupTransaction(pool, client => placeCandidateAsMember(client, req.user.id, req.params.userId,
+      req.body?.groupId, req.body?.plan))));
   const introQueue = scoped => (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     if (!enabled()) return res.json({ enabled: false });

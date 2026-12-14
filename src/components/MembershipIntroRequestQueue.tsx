@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { api, type LocalIntroAppointmentStatus, type MembershipIntroQueue } from '../api/api';
 import { Button } from '../shared/Button';
 import { LocalIntroAppointmentForm } from './LocalIntroAppointmentForm';
+import { DirectMemberForm } from './DirectMemberForm';
 import { useAuthStore } from '../stores/authStore';
 
 const queuePath = '/admin/membership-journey#tanisma-istekleri';
@@ -145,6 +146,7 @@ function IntroRequestList({ requestId, ownerId, groupId, showUnavailable }: {
               {item.appointmentStatus === 'UNPLANNED' ? 'Randevu planla' : 'Randevu kaydını aç'}
             </Link>}
           </div>
+          {focused && !groupId && item.userId && <DirectMemberForm userId={item.userId} name={item.name} onDone={() => load()} />}
           {focused && ownerId && !groupId && result?.enabled && result.googleAppointments && !item.localAppointment &&
             <IntroGroupAssignment requestId={item.id} ownerId={ownerId} currentGroupId={item.appointmentGroupId}
               onSaved={() => load()} />}

@@ -329,7 +329,7 @@ export type LocalIntroAppointmentStatus = LocalIntroAppointment['state'] | 'UNPL
 export type IntroAppointmentCancellation = IntroAppointmentSlot & { id: string; emailDelivery: IntroEmailDelivery };
 export type VisitOfferStatus = 'OFFERED' | 'TERMS_ACCEPTED' | 'EXPIRED' | 'WITHDRAWN' | 'PAYMENT_REVIEW' | 'ACTIVATION_REVIEW' | 'ACTIVATED';
 type MembershipIntroQueueEntry = {
-  id: string; name: string; email: string; phone?: string | null; requestedAt: string; localAppointment?: LocalIntroAppointment | null;
+  id: string; userId?: string; name: string; email: string; phone?: string | null; requestedAt: string; localAppointment?: LocalIntroAppointment | null;
   appointmentStatus?: LocalIntroAppointmentStatus; appointmentGroupId?: string | null;
   lastCancellation?: IntroAppointmentCancellation | null;
   kabumiAppointment?: KabumiIntroAppointment | null;
@@ -1736,6 +1736,9 @@ export const api = {
   },
   async openIntroRequestFor(userId: string) {
     return await request(`/admin/membership/intro-candidates/${encodeURIComponent(userId)}/request`, { method: 'POST' });
+  },
+  async placeCandidateAsMember(userId: string, groupId: string, plan: string) {
+    return await request(`/admin/membership/candidates/${encodeURIComponent(userId)}/place-member`, { method: 'POST', body: JSON.stringify({ groupId, plan }) });
   },
   async getKabumiAccount(): Promise<{ enabled: boolean; eligible?: boolean; status?: 'none' | 'account' | 'calendar' | 'unknown'; kabumiUrl?: string }> {
     return await request('/me/kabumi');

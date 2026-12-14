@@ -101,6 +101,7 @@ function summarize(row) {
     ...(row.required_videos > 0 ? {
       orientationVideos: { declared: row.declared_videos, required: row.required_videos },
     } : {}),
+    ...(row.is_admin ? { adminUserId: row.user_id } : {}),
     ...(row.open_support_count > 0 ? { openSupport: { count: row.open_support_count, userId: row.user_id } } : {}),
     ...(row.review_offer_id ? { reviewOfferId: row.review_offer_id } : {}),
     ...(row.due_visit_id ? { visitActionId: row.due_visit_id } : {}),

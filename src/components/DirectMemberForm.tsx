@@ -5,14 +5,15 @@ import { Button } from '../shared/Button';
 const plans = [['4_MONTHS', '4 ay'], ['8_MONTHS', '8 ay'], ['12_MONTHS', '12 ay']] as const;
 
 // Admin, adayı tanışma, ziyaret ve ödeme adımlarını atlayarak seçtiği gruba doğrudan üye yapar.
-export function DirectMemberForm({ userId, name, onDone }: { userId: string; name: string; onDone: () => void }) {
+export function DirectMemberForm({ userId, name, onDone, groupId }: { userId: string; name: string; onDone: () => void; groupId?: string }) {
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
-  const [group, setGroup] = useState('');
+  const [group, setGroup] = useState(groupId ?? '');
   const [plan, setPlan] = useState<string>('12_MONTHS');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
   async function open() {
+    if (groupId) { setGroups([{ id: groupId, name: '' }]); return; }
     setBusy(true);
     setMessage('');
     try {
@@ -36,12 +37,12 @@ export function DirectMemberForm({ userId, name, onDone }: { userId: string; nam
   return <div className="w-full space-y-2">
     {!groups.length ? <Button variant="outline" disabled={busy} onClick={open}>Doğrudan üye yap</Button>
       : <div className="flex flex-wrap items-end gap-2">
-        <label className="flex flex-col text-sm font-medium">Grup
+        {!groupId && <label className="flex flex-col text-sm font-medium">Grup
           <select value={group} onChange={event => setGroup(event.target.value)} className="rounded border border-slate-300 bg-white p-2">
             <option value="">Grup seçin</option>
             {groups.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
-        </label>
+        </label>}
         <label className="flex flex-col text-sm font-medium">Üyelik süresi
           <select value={plan} onChange={event => setPlan(event.target.value)} className="rounded border border-slate-300 bg-white p-2">
             {plans.map(([id, label]) => <option key={id} value={id}>{label}</option>)}

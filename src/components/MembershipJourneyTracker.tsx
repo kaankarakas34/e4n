@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type MembershipFunnel, type MembershipJourneyEvent, type MembershipJourneyPage, type MembershipJourneyStatus } from '../api/api';
 import { Button } from '../shared/Button';
+import { DirectMemberForm } from './DirectMemberForm';
 
 const stages: Record<MembershipJourneyStatus, string> = {
   BOOKING_REQUIRED: 'Ziyaret tarihi bekleniyor',
@@ -172,6 +173,8 @@ export function MembershipJourneyTracker({ groupId }: { groupId: string }) {
               </li>)}
             </ol>
           </details>
+          {row.adminUserId && row.status !== 'NEW_MEMBER' && row.status !== 'MEMBER' &&
+            <DirectMemberForm userId={row.adminUserId} name={row.name} groupId={groupId} onDone={() => setRevision(value => value + 1)} />}
           {(row.visitActionId || row.reviewOfferId || (row.status === 'NEW_MEMBER' && row.offerId) || row.openSupport) && <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
             {row.visitActionId && <Link className="underline" aria-label={row.name + ' · Ziyaret kaydını aç'}
               to={'/group-management?' + new URLSearchParams({

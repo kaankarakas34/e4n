@@ -62,6 +62,7 @@ export type MembershipJourneyPage = { enabled: false } | {
       paymentAttempt?: number; followUp?: number; introConfirmed?: boolean; note?: string }>;
     orientationVideos?: { declared: number; required: number };
     openSupport?: { count: number; userId: string };
+    adminUserId?: string;
   }>;
   next: string | null;
   funnel?: MembershipFunnel;

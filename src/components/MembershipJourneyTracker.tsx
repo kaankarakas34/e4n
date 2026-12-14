@@ -173,7 +173,7 @@ export function MembershipJourneyTracker({ groupId }: { groupId: string }) {
               </li>)}
             </ol>
           </details>
-          {row.adminUserId && row.status !== 'NEW_MEMBER' && row.status !== 'MEMBER' &&
+          {row.adminUserId &&
             <DirectMemberForm userId={row.adminUserId} name={row.name} groupId={groupId} onDone={() => setRevision(value => value + 1)} />}
           {(row.visitActionId || row.reviewOfferId || (row.status === 'NEW_MEMBER' && row.offerId) || row.openSupport) && <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
             {row.visitActionId && <Link className="underline" aria-label={row.name + ' · Ziyaret kaydını aç'}

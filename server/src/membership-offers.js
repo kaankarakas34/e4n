@@ -152,6 +152,24 @@ export async function claimOfferPayment(pool, { offerId, userId, plan, amount, r
 }
 
 // The caller holds the group mutation lock and the verified invoice row.
+// Pilot, üyeliği "yeni üye teklifi" kaydından tanır. Admin eliyle veya başka yoldan gruba yazılan üyeler için de açılır.
+export async function ensureMemberOffer(client, userId, groupId, approvedBy, profession) {
+  const existing = await client.query("SELECT 1 FROM membership_offers WHERE user_id=$1 AND group_id=$2 AND activation_status='NEW_MEMBER' AND superseded_at IS NULL", [userId, groupId]);
+  if (existing.rowCount) return;
+  const { rows: [offer] } = await client.query(`INSERT INTO membership_offers(user_id,group_id,approved_by,profession,prices,
+      terms_version,terms_text,accepted_terms_version,accepted_at,expires_at,activation_status,activated_at)
+    VALUES ($1,$2,$3,$4,'{"4_MONTHS":0,"8_MONTHS":0,"12_MONTHS":0}','admin-dogrudan','Admin tarafından doğrudan üye yapıldı.',
+      'admin-dogrudan',now(),now(),'NEW_MEMBER',now()) RETURNING id`, [userId, groupId, approvedBy, profession]);
+  const assignee = await findIntroAssignee(client, groupId, userId);
+  await client.query('INSERT INTO membership_intro_tasks(offer_id,assignee_id) VALUES($1,$2)', [offer.id, assignee]);
+  await assignCurrentOrientationProgram(client, offer.id);
+  if (assignee) {
+    await client.query(`INSERT INTO notifications(user_id,type,title,message,action_url)
+      VALUES ($1,'SYSTEM','Yeni üye için ilk birebir','İlk birebir görüşmesini planlayın.',$2)`,
+    [assignee, '/group-management?tab=intro-tasks&group=' + groupId + '&task=' + offer.id]);
+  }
+}
+
 // Admin, adayı tanışma/ziyaret/ödeme adımlarını atlayarak doğrudan üye yapar.
 export async function placeCandidateAsMember(client, actorId, userId, groupId, plan) {
   const months = planMonths.get(plan);
@@ -171,22 +189,7 @@ export async function placeCandidateAsMember(client, actorId, userId, groupId, p
   await client.query(`UPDATE users SET subscription_plan=$2,
     subscription_end_date=((now() AT TIME ZONE 'UTC') + make_interval(months=>$3)) AT TIME ZONE 'UTC',
     account_status='ACTIVE', last_reminder_trigger=NULL WHERE id=$1`, [userId, plan, months]);
-  // Pilot, üyeliği "yeni üye teklifi" kaydından tanır; ödemesiz kayıt da aynı şekilde açılır.
-  const existing = await client.query("SELECT 1 FROM membership_offers WHERE user_id=$1 AND group_id=$2 AND activation_status='NEW_MEMBER' AND superseded_at IS NULL", [userId, groupId]);
-  if (!existing.rowCount) {
-    const { rows: [offer] } = await client.query(`INSERT INTO membership_offers(user_id,group_id,approved_by,profession,prices,
-        terms_version,terms_text,accepted_terms_version,accepted_at,expires_at,activation_status,activated_at)
-      VALUES ($1,$2,$3,$4,'{"4_MONTHS":0,"8_MONTHS":0,"12_MONTHS":0}','admin-dogrudan','Admin tarafından doğrudan üye yapıldı.',
-        'admin-dogrudan',now(),now(),'NEW_MEMBER',now()) RETURNING id`, [userId, groupId, actorId, user.profession]);
-    const assignee = await findIntroAssignee(client, groupId, userId);
-    await client.query('INSERT INTO membership_intro_tasks(offer_id,assignee_id) VALUES($1,$2)', [offer.id, assignee]);
-    await assignCurrentOrientationProgram(client, offer.id);
-    if (assignee) {
-      await client.query(`INSERT INTO notifications(user_id,type,title,message,action_url)
-        VALUES ($1,'SYSTEM','Yeni üye için ilk birebir','İlk birebir görüşmesini planlayın.',$2)`,
-      [assignee, '/group-management?tab=intro-tasks&group=' + groupId + '&task=' + offer.id]);
-    }
-  }
+  await ensureMemberOffer(client, userId, groupId, actorId, user.profession);
   return { groupId };
 }
 

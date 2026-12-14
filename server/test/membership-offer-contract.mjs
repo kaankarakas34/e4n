@@ -502,7 +502,7 @@ try {
   assert.equal((await checkStage(chair, 'First member', 'OFFER_PENDING')).visitActionId, undefined);
   const issuedAt = issued.events.find(event => event.kind === 'OFFER_ISSUED').at;
   assert.ok(Number.isFinite(Date.parse(issuedAt)));
-  assert.deepEqual(Object.keys(issued).sort(), ['activationReason', 'events', 'id', 'name', 'offerId', 'status']);
+  assert.deepEqual(Object.keys(issued).sort(), ['activationReason', 'adminUserId', 'events', 'id', 'name', 'offerId', 'status']);
   const openTicket = await expectStatus(call('POST', '/tickets', first.id, {
     subject: 'Private support subject', message: 'Private support detail',
   }), 201);

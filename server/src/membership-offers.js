@@ -170,6 +170,16 @@ export async function ensureMemberOffer(client, userId, groupId, approvedBy, pro
   }
 }
 
+// Yönetici bir pilot adayını grupta "aktif" yaptığında, pilotun tanıdığı üye kaydı da açılır.
+// Pilottan önce açılmış (eski) hesaplara ve zaten kaydı olanlara dokunmaz.
+export async function ensureOfferForActivatedMember(client, userId, groupId, approvedBy) {
+  if (!enabled()) return;
+  const { rows: [user] } = await client.query(`SELECT profession FROM users WHERE id=$1 AND role='MEMBER'
+    AND account_status='ACTIVE' AND created_at>=$2::timestamptz
+    AND NOT EXISTS(SELECT 1 FROM membership_offers o WHERE o.user_id=users.id AND o.activation_status='NEW_MEMBER')`, [userId, pilotVisitsFrom()]);
+  if (user?.profession?.trim()) await ensureMemberOffer(client, userId, groupId, approvedBy, user.profession);
+}
+
 // Admin, adayı tanışma/ziyaret/ödeme adımlarını atlayarak doğrudan üye yapar.
 export async function placeCandidateAsMember(client, actorId, userId, groupId, plan) {
   const months = planMonths.get(plan);

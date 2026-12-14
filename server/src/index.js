@@ -64,7 +64,7 @@ import { installConnections } from './connections.js';
 import { installAdminReports } from './admin-reports.js';
 import { installBusinessProfile } from './business-profile.js';
 import { installPaymentProcessing, validRequestKey, paymentFingerprint, paymentReceipt } from './payment-processing.js';
-import { claimOfferPayment, installMembershipOffers } from './membership-offers.js';
+import { claimOfferPayment, ensureOfferForActivatedMember, installMembershipOffers } from './membership-offers.js';
 import { installKabumiBookingAdmin, installKabumiWebhook } from './kabumi-webhook.js';
 import { installKabumiAccount } from './kabumi-account.js';
 import { installMemberForms } from './member-forms.js';
@@ -3694,7 +3694,7 @@ app.put('/api/groups/:id/members/:userId', authenticateToken, async (req, res) =
     if((await client.query("SELECT id FROM group_applications WHERE group_id=$1 AND user_id=$2 AND state IN ('AWAITING_CALL','INTERVIEWED')",[req.params.id,req.params.userId])).rowCount)throw groupError('APPLICATION_WORKFLOW_REQUIRED','Başvuruyu görüşme kuyruğundan sonuçlandırın.');
     const {rows}=await client.query('UPDATE group_members SET status=$1 WHERE group_id=$2 AND user_id=$3 RETURNING *',[status,req.params.id,req.params.userId]);
     if(!rows.length)throw groupError('MEMBERSHIP_NOT_FOUND','Grup üyelik kaydı bulunamadı.',404);
-    if(status==='ACTIVE')await enforceGroupCapacity(client,[req.params.id]);
+    if(status==='ACTIVE'){await enforceGroupCapacity(client,[req.params.id]);await ensureOfferForActivatedMember(client,req.params.userId,req.params.id,req.user.id);}
     await client.query('COMMIT');res.json(rows[0]);
   }catch(error){if(client)await client.query('ROLLBACK').catch(()=>{});sendGroupMutationError(res,error);}
   finally{client?.release();}

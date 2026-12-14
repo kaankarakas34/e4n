@@ -162,13 +162,31 @@ export async function placeCandidateAsMember(client, actorId, userId, groupId, p
   const { rows: [user] } = await client.query(`SELECT id,profession FROM users WHERE id=$1 AND role='MEMBER'
     AND account_status IN ('ACTIVE','UNSUBSCRIBED','PENDING') FOR UPDATE`, [userId]);
   if (!user) throw groupError('DIRECT_MEMBER_UNAVAILABLE', 'Bu hesap doğrudan üye yapılamaz.', 404);
-  await assertSeat(client, { group_id: groupId, user_id: userId, profession: user.profession });
+  // Bu grupta zaten aktif üye olan (ör. önceki doğrudan atama) için yer kontrolü atlanır; eksik kayıtlar tamamlanır.
+  const already = await client.query("SELECT 1 FROM group_members WHERE user_id=$1 AND group_id=$2 AND status='ACTIVE'", [userId, groupId]);
+  if (!already.rowCount) await assertSeat(client, { group_id: groupId, user_id: userId, profession: user.profession });
   await setMembershipOperationContext(client, actorId, 'MEMBER_STATUS');
   await client.query(`INSERT INTO group_members(user_id,group_id,status,role) VALUES ($1,$2,'ACTIVE','MEMBER')
     ON CONFLICT (user_id,group_id) DO UPDATE SET status='ACTIVE',role='MEMBER',joined_at=now()`, [userId, groupId]);
   await client.query(`UPDATE users SET subscription_plan=$2,
     subscription_end_date=((now() AT TIME ZONE 'UTC') + make_interval(months=>$3)) AT TIME ZONE 'UTC',
     account_status='ACTIVE', last_reminder_trigger=NULL WHERE id=$1`, [userId, plan, months]);
+  // Pilot, üyeliği "yeni üye teklifi" kaydından tanır; ödemesiz kayıt da aynı şekilde açılır.
+  const existing = await client.query("SELECT 1 FROM membership_offers WHERE user_id=$1 AND group_id=$2 AND activation_status='NEW_MEMBER' AND superseded_at IS NULL", [userId, groupId]);
+  if (!existing.rowCount) {
+    const { rows: [offer] } = await client.query(`INSERT INTO membership_offers(user_id,group_id,approved_by,profession,prices,
+        terms_version,terms_text,accepted_terms_version,accepted_at,expires_at,activation_status,activated_at)
+      VALUES ($1,$2,$3,$4,'{"4_MONTHS":0,"8_MONTHS":0,"12_MONTHS":0}','admin-dogrudan','Admin tarafından doğrudan üye yapıldı.',
+        'admin-dogrudan',now(),now(),'NEW_MEMBER',now()) RETURNING id`, [userId, groupId, actorId, user.profession]);
+    const assignee = await findIntroAssignee(client, groupId, userId);
+    await client.query('INSERT INTO membership_intro_tasks(offer_id,assignee_id) VALUES($1,$2)', [offer.id, assignee]);
+    await assignCurrentOrientationProgram(client, offer.id);
+    if (assignee) {
+      await client.query(`INSERT INTO notifications(user_id,type,title,message,action_url)
+        VALUES ($1,'SYSTEM','Yeni üye için ilk birebir','İlk birebir görüşmesini planlayın.',$2)`,
+      [assignee, '/group-management?tab=intro-tasks&group=' + groupId + '&task=' + offer.id]);
+    }
+  }
   return { groupId };
 }
 
@@ -263,7 +281,7 @@ export function installMembershipOffers(app, { pool, authenticateToken, membersh
               o.expires_at,o.activation_status,
               (o.revoked_at IS NULL AND (o.expires_at>now() OR o.activation_status IS NOT NULL)) AS available
             FROM membership_offers o JOIN groups g ON g.id=o.group_id
-            WHERE o.user_id=$1 AND o.visit_id IS NOT NULL AND o.approved_by IS NOT NULL AND o.superseded_at IS NULL
+            WHERE o.user_id=$1 AND (o.visit_id IS NOT NULL OR o.activation_status='NEW_MEMBER') AND o.approved_by IS NOT NULL AND o.superseded_at IS NULL
             ORDER BY (o.activation_status IS NOT DISTINCT FROM 'NEW_MEMBER') DESC,available DESC,o.expires_at DESC,o.id LIMIT 1
           ) current_offer ON true
           LEFT JOIN LATERAL (

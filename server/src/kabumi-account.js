@@ -30,7 +30,7 @@ export const statusBody = (secret, uid, now = Date.now()) =>
 
 // Başkan, ilk görüşme sorumlusu (başkan unvanları) veya admin.
 const eligibleUser = `SELECT u.id,u.name,u.email FROM users u
-  WHERE u.id=$1 AND u.account_status='ACTIVE' AND (u.role='ADMIN' OR EXISTS (
+  WHERE u.id=$1 AND u.account_status='ACTIVE' AND (u.role IN ('ADMIN','PRESIDENT') OR u.group_title='PRESIDENT' OR EXISTS (
     SELECT 1 FROM group_members gm JOIN groups g ON g.id=gm.group_id AND g.status='ACTIVE'
     WHERE gm.user_id=u.id AND gm.status='ACTIVE'
       AND (gm.role='PRESIDENT' OR u.group_title IN ('MEMBERSHIP_PRESIDENT','VISITOR_PRESIDENT','ONE_TO_ONE_COORD'))))`;

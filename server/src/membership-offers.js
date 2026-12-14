@@ -6,7 +6,7 @@ import { assignCurrentOrientationProgram } from './membership-orientation.js';
 import { candidateVisitEligibility, readMembershipJourney, visitOffered } from './membership-journey.js';
 import { findIntroAssignee } from './membership-intro-assignment.js';
 import { hasPilotGroupAccess } from './web-groups.js';
-import { assignIntroAppointmentGroup, candidateAccountFilter, listIntroRequests, readIntroRequest, saveIntroRequest } from './membership-intro-requests.js';
+import { assignIntroAppointmentGroup, candidateAccountFilter, listIntroRequests, listWaitingCandidates, readIntroRequest, saveIntroRequest } from './membership-intro-requests.js';
 import { bookGoogleIntroAppointment, bookLocalIntroAppointment, cancelGoogleIntroAppointment,
   googleIntroAppointmentPilot, localIntroAppointmentPilot } from './membership-intro-pilot.js';
 
@@ -293,6 +293,17 @@ export function installMembershipOffers(app, { pool, authenticateToken, membersh
   app.post('/api/membership/intro-request', authenticateToken, route(async req => {
     const cutover = pilotVisitsFrom();
     return inGroupTransaction(pool, client => saveIntroRequest(client, req.user.id, cutover, req.body?.ref));
+  }));
+  app.get('/api/admin/membership/intro-candidates', authenticateToken, route(async req =>
+    listWaitingCandidates(pool, req.user.id, pilotVisitsFrom())));
+  app.post('/api/admin/membership/intro-candidates/:userId/request', authenticateToken, route(async req => {
+    const { userId } = req.params;
+    if (!isUuid(userId)) throw groupError('INTRO_CANDIDATE_INVALID', 'Geçerli bir aday seçin.', 400);
+    const cutover = pilotVisitsFrom();
+    if (!(await pool.query("SELECT 1 FROM users WHERE id=$1 AND role='ADMIN' AND account_status='ACTIVE'", [req.user.id])).rowCount) {
+      throw groupError('INTRO_REQUESTS_FORBIDDEN', 'Bu işlem için yetkiniz yok.', 403);
+    }
+    return inGroupTransaction(pool, client => saveIntroRequest(client, userId, cutover, undefined));
   }));
   const introQueue = scoped => (req, res) => {
     res.set('Cache-Control', 'private, no-store');

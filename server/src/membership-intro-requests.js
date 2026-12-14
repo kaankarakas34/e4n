@@ -7,7 +7,7 @@ import { kabumiAppointmentsEnabled } from './kabumi-webhook.js';
 export const candidateAccountFilter = `$2::timestamptz IS NOT NULL AND u.role='MEMBER'
   AND u.account_status IN ('ACTIVE','UNSUBSCRIBED','PENDING')`;
 
-const awaitingVisit = `NOT EXISTS (
+export const awaitingVisit = `NOT EXISTS (
     SELECT 1 FROM group_members gm WHERE gm.user_id=u.id AND gm.status='ACTIVE'
   ) AND NOT EXISTS (
     SELECT 1 FROM membership_visit_rights r WHERE r.user_id=u.id
@@ -35,6 +35,17 @@ export async function readIntroRequest(client, userId, cutover, { localAppointme
   if (!result) return null;
   const { requestedAt, localAppointment, kabumiAppointment: booking } = result;
   return { requestedAt, ...(localAppointment ? { localAppointment } : {}), ...(booking ? { kabumiAppointment: booking } : {}) };
+}
+
+// Pilot başladıktan sonra kayıt olup henüz tanışma saati seçmemiş adaylar (admin görür).
+export async function listWaitingCandidates(pool, actorId, cutover) {
+  const { rows } = await pool.query(`SELECT u.id,u.name,u.email,u.phone,u.created_at AS "createdAt"
+    FROM users u
+    WHERE EXISTS(SELECT 1 FROM users actor WHERE actor.id=$1 AND actor.role='ADMIN' AND actor.account_status='ACTIVE')
+      AND ${candidateAccountFilter} AND ${awaitingVisit} AND u.created_at >= $2::timestamptz
+      AND NOT EXISTS(SELECT 1 FROM membership_intro_requests r WHERE r.user_id=u.id)
+    ORDER BY u.created_at DESC,u.id LIMIT 100`, [actorId, cutover]);
+  return { candidates: rows };
 }
 
 export async function saveIntroRequest(client, userId, cutover, ref) {

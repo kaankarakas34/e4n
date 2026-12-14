@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { PageHeader } from '../shared/Panel';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MembershipDegreeReview } from '../components/MembershipDegreeReview';
 import { MembershipIntroRequestQueue } from '../components/MembershipIntroRequestQueue';
+import { WaitingIntroCandidates } from '../components/WaitingIntroCandidates';
 import { MembershipIntroTasks } from '../components/MembershipIntroTasks';
 import { useAuthStore } from '../stores/authStore';
 
@@ -16,6 +18,7 @@ const sections = [
 export function AdminMembershipJourney() {
   const user = useAuthStore(state => state.user);
   const [params] = useSearchParams();
+  const [reload, setReload] = useState(0);
   const section = sections.find(item => item.id === params.get('section'))?.id ?? 'intake';
   if (user?.role !== 'ADMIN') return <p className="p-6" role="alert">Bu alan yalnızca admin içindir.</p>;
 
@@ -29,7 +32,8 @@ export function AdminMembershipJourney() {
         {item.label}
       </Link>)}
     </nav>
-    {section === 'intake' && <MembershipIntroRequestQueue key={user.id} showUnavailable />}
+    {section === 'intake' && <WaitingIntroCandidates key={'w' + user.id + ':' + reload} onOpened={() => setReload(n => n + 1)} />}
+    {section === 'intake' && <MembershipIntroRequestQueue key={user.id + ':' + reload} showUnavailable />}
     {section === 'visits' && <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">
       <h2 className="text-xl font-bold">Grup ziyareti ve üyelik teklifi</h2>
       <p className="text-sm text-slate-700">Tanışma sonrası adayın ziyaret hakkını ilgili grupta açın. Grup başkanı katılımı doğrular ve uygun adaya üyelik teklifini gönderir.</p>

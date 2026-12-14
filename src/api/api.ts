@@ -1731,6 +1731,12 @@ export const api = {
   async getPublicVisitors() {
     return await request('/admin/public-visitors');
   },
+  async getWaitingIntroCandidates(): Promise<{ candidates: { id: string; name: string; email: string; phone?: string | null; createdAt: string }[] }> {
+    return await request('/admin/membership/intro-candidates');
+  },
+  async openIntroRequestFor(userId: string) {
+    return await request(`/admin/membership/intro-candidates/${encodeURIComponent(userId)}/request`, { method: 'POST' });
+  },
   async getKabumiAccount(): Promise<{ enabled: boolean; eligible?: boolean; status?: 'none' | 'account' | 'calendar' | 'unknown'; kabumiUrl?: string }> {
     return await request('/me/kabumi');
   },

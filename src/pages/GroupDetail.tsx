@@ -139,7 +139,9 @@ export function GroupDetail() {
     async function assignResponsibility(selectedUser: { id: string; name: string }) {
         if (!id || !targetRoleDef || !confirm(`${selectedUser.name} kişisini ${targetRoleDef.title} olarak atamak istiyor musunuz?`)) return;
         try {
-            if (isAdminView) {
+            if (isAdminView && targetRoleDef.group_title === 'PRESIDENT') {
+                await api.assignGroupPresident(id, selectedUser.id, currentAssignee?.id ?? null);
+            } else if (isAdminView) {
                 if (currentAssignee) await api.assignRole(currentAssignee.id, 'MEMBER', '', id, 'GROUP');
                 await api.assignRole(selectedUser.id, targetRoleDef.role, targetRoleDef.group_title, id, 'GROUP');
             } else {

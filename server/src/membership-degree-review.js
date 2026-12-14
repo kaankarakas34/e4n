@@ -1,5 +1,5 @@
 import { membershipPilotEnabled } from './membership-pilot.js';
-import { groupError, isUuid, sendGroupMutationError } from './group-capacity.js';
+import { beginGroupMutation, groupError, isUuid, sendGroupMutationError } from './group-capacity.js';
 import { trainingContributionSql } from './membership-training-contribution.js';
 
 const degrees = ['I', 'II', 'III', 'IV', 'V'];
@@ -11,7 +11,10 @@ export async function grantedDegrees(pool, userIds) {
     const { rows } = await pool.query(`SELECT DISTINCT ON (user_id) user_id,degree FROM membership_degree_grants
       WHERE user_id = ANY($1::uuid[]) ORDER BY user_id,created_at DESC,id DESC`, [userIds]);
     return new Map(rows.map(row => [row.user_id, row.degree]));
-  } catch { return new Map(); }
+  } catch (error) {
+    if (error.code === '42P01') return new Map();
+    throw error;
+  }
 }
 
 const pageSize = 25;
@@ -26,20 +29,27 @@ export function installMembershipDegreeReview(app, { pool, authenticateToken }) 
       const { offerId } = req.params;
       const degree = req.body?.degree ?? 'I';
       if (!isUuid(offerId) || !degrees.includes(degree)) throw groupError('INVALID_OFFER', 'Geçerli bir üye ve derece seçin.', 400);
-      await client.query('BEGIN');
+      await beginGroupMutation(client);
       if (!(await client.query("SELECT 1 FROM users WHERE id=$1 AND role='ADMIN' AND account_status='ACTIVE'", [req.user.id])).rowCount) {
         throw groupError('FORBIDDEN', 'Bu işlem yalnızca aktif adminler içindir.', 403);
       }
-      const { rows: [offer] } = await client.query("SELECT user_id FROM membership_offers WHERE id=$1 AND activation_status='NEW_MEMBER' FOR UPDATE", [offerId]);
+      const { rows: [offer] } = await client.query(`SELECT o.user_id FROM membership_offers o
+        JOIN users u ON u.id=o.user_id AND u.account_status='ACTIVE' AND u.role<>'ADMIN'
+        JOIN groups g ON g.id=o.group_id AND g.status='ACTIVE'
+        JOIN group_members gm ON gm.user_id=o.user_id AND gm.group_id=g.id AND gm.status='ACTIVE'
+        WHERE o.id=$1 AND o.activation_status='NEW_MEMBER' AND o.superseded_at IS NULL FOR UPDATE OF o,u,gm,g`, [offerId]);
       if (!offer) throw groupError('OFFER_NOT_FOUND', 'Üye kaydı bulunamadı.', 404);
       // Sessiz geçiş: üyeye bildirim gönderilmez.
       await client.query(`INSERT INTO membership_orientation_approvals(offer_id,approved_by,evidence)
         VALUES($1,$2,'{"adminOverride":true}') ON CONFLICT DO NOTHING`, [offerId, req.user.id]);
       try {
         await client.query('SAVEPOINT degree_grant');
-        await client.query('INSERT INTO membership_degree_grants(user_id,degree,granted_by) VALUES($1,$2,$3)', [offer.user_id, degree, req.user.id]);
+        await client.query(`INSERT INTO membership_degree_grants(user_id,degree,granted_by)
+          SELECT $1,$2,$3 WHERE $2 IS DISTINCT FROM (SELECT degree FROM membership_degree_grants
+            WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1)`, [offer.user_id, degree, req.user.id]);
       } catch (error) {
         await client.query('ROLLBACK TO SAVEPOINT degree_grant');
+        if (error.code !== '42P01') throw error;
         if (degree !== 'I') throw groupError('DEGREE_TABLE_MISSING', 'Derece kayıtları henüz kurulmadı. Veritabanı güncellemesi gerekiyor.', 503);
       }
       await client.query('COMMIT');
@@ -68,7 +78,7 @@ export function installMembershipDegreeReview(app, { pool, authenticateToken }) 
           SELECT DISTINCT ON (u.id) o.id AS offer_id,o.activated_at,o.terms_version,u.id AS member_id,
             u.name AS member_name,g.name AS group_name,a.approved_at
           FROM permitted
-          JOIN membership_offers o ON o.activation_status='NEW_MEMBER'
+          JOIN membership_offers o ON o.activation_status='NEW_MEMBER' AND o.superseded_at IS NULL
           JOIN users u ON u.id=o.user_id AND u.account_status='ACTIVE' AND u.role IS DISTINCT FROM 'ADMIN'
           JOIN groups g ON g.id=o.group_id AND g.status='ACTIVE'
           JOIN group_members gm ON gm.user_id=u.id AND gm.group_id=g.id AND gm.status='ACTIVE'

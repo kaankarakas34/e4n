@@ -1,7 +1,7 @@
 import { membershipPilotEnabled, membershipPaymentsPaused } from './membership-pilot.js';
 import {retiredGuildRequest} from './retired-guilds.js';
 import {installGroupApplications} from './group-applications.js';
-import {installGroupPresidency,clearGroupPresident,handoffGroupApplications} from './group-presidency.js';
+import {installGroupPresidency,clearGroupPresident,handoffGroupApplications,setGroupPresident} from './group-presidency.js';
 import {membershipPrices} from '../../shared/membership-pricing.js';
 import {installNormalRegistration} from './normal-registration.js';
 import {installMembershipReferrals} from './membership-referrals.js';
@@ -636,6 +636,10 @@ app.put('/api/users/:id', authenticateToken, requireActiveAdmin, async (req, res
       const currentRes = await client.query('SELECT * FROM users WHERE id = $1', [id]);
       if (currentRes.rows.length === 0) throw new Error('User not found');
       const currentUser = currentRes.rows[0];
+      if (role && role !== currentUser.role && (role === 'PRESIDENT' || (await client.query(
+        "SELECT 1 FROM group_members WHERE user_id=$1 AND status='ACTIVE' AND role='PRESIDENT'", [id])).rowCount)) {
+        throw groupError('GROUP_REQUIRED','Başkan rolünü ilgili grubun yönetim ekranından değiştirin.',400);
+      }
 
       const updates = [];
       const values = [];
@@ -3881,6 +3885,18 @@ app.post('/api/admin/assign-role', authenticateToken, async (req, res) => {
     client=await pool.connect();await beginGroupMutation(client);
     if(!(await client.query('SELECT id FROM users WHERE id=$1',[userId])).rows.length)throw groupError('USER_NOT_FOUND','Üye bulunamadı.',404);
     await requireCurrentAdmin(client,req.user.id);
+    if (type !== 'POWER_TEAM' && (role === 'PRESIDENT' || groupTitle === 'PRESIDENT')) {
+      if (type !== 'GROUP' || !contextId) {
+        throw groupError('GROUP_REQUIRED','Başkan atamasını ilgili grubun yönetim ekranından yapın.',400);
+      }
+      await setGroupPresident(client,req.user.id,contextId,userId);
+      await client.query('COMMIT');
+      return res.json({success:true});
+    }
+    if (type !== 'POWER_TEAM' && (await client.query(
+      "SELECT 1 FROM group_members WHERE user_id=$1 AND status='ACTIVE' AND role='PRESIDENT'",[userId])).rowCount) {
+      throw groupError('PRESIDENCY_EXISTS','Önce ilgili gruptaki başkan atamasını kaldırın.');
+    }
     await setMembershipOperationContext(client,req.user.id,'ROLE_ASSIGNMENT');
     if (type === 'POWER_TEAM' && contextId) {
       // 1. Check if member

@@ -1,5 +1,6 @@
 import {readGroupCapacity} from './group-capacity.js';
 import {ensureDiamondScheduleSynced} from './diamond-schedule-sync.js';
+import {membershipPilotEnabled} from './membership-pilot.js';
 const uuid = v => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 export function installAdminGroupDetail(app, { pool, authenticateToken }) {
   app.get('/api/admin/groups/:id/detail', authenticateToken, async (req, res) => {
@@ -11,14 +12,23 @@ export function installAdminGroupDetail(app, { pool, authenticateToken }) {
       await ensureDiamondScheduleSynced(pool);
       client = await pool.connect();
       await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      const owner = (await client.query('SELECT role FROM users WHERE id=$1', [req.user.id])).rows[0];
+      const owner = (await client.query('SELECT role,account_status FROM users WHERE id=$1', [req.user.id])).rows[0];
       if (!owner) { await client.query('ROLLBACK'); return res.sendStatus(401); }
-      if (owner.role !== 'ADMIN') { await client.query('ROLLBACK'); return res.sendStatus(403); }
+      if (owner.role !== 'ADMIN' || owner.account_status !== 'ACTIVE') { await client.query('ROLLBACK'); return res.sendStatus(403); }
       const group = (await client.query(`SELECT id,name,status,meeting_day,meeting_time,meeting_link,COALESCE(meeting_dates,'[]'::jsonb) AS meeting_dates,
         visitor_email_subject,visitor_email_template FROM groups WHERE id=$1`, [req.params.id])).rows[0];
       if (!group) { await client.query('ROLLBACK'); return res.sendStatus(404); }
       const args = [group.id];
-      const members = (await client.query(`SELECT u.id,u.name AS full_name,u.profession,u.email,CASE WHEN gm.role='PRESIDENT' THEN 'PRESIDENT' ELSE u.role END AS role,to_jsonb(u)->>'group_title' AS group_title,u.performance_score,u.performance_color,
+      const canRestore = membershipPilotEnabled() && group.status === 'ACTIVE' ? `
+        gm.status='ACTIVE' AND u.role<>'ADMIN' AND u.account_status='ACTIVE'
+        AND u.subscription_plan IS NOT NULL AND u.subscription_end_date>now()
+        AND btrim(u.profession)<>''
+        AND NOT EXISTS (SELECT 1 FROM membership_offers o WHERE o.user_id=u.id
+          AND o.activation_status='NEW_MEMBER' AND o.superseded_at IS NULL)` : 'false';
+      const members = (await client.query(`SELECT u.id,u.name AS full_name,u.profession,u.email,
+        CASE WHEN gm.role='PRESIDENT' OR u.group_title='PRESIDENT' THEN 'PRESIDENT' ELSE u.role END AS role,
+        u.group_title,gm.role AS group_role,u.performance_score,u.performance_color,
+        coalesce((${canRestore}),false) AS can_restore_membership,
         gm.status,gm.joined_at AS created_at,
         (SELECT count(*)::int FROM attendance a JOIN events e ON e.id=a.event_id
           WHERE a.user_id=u.id AND e.group_id=$1 AND a.status='ABSENT') AS absence_count

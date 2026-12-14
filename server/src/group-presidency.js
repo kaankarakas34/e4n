@@ -16,7 +16,62 @@ export async function clearGroupPresident(client,groupId,userId,preserveOther=fa
   await client.query("UPDATE users SET role=CASE WHEN role='PRESIDENT' THEN 'MEMBER' ELSE role END,group_title=CASE WHEN group_title='PRESIDENT' THEN NULL ELSE group_title END WHERE id=$1",[userId]);
 }
 
+export async function setGroupPresident(client, actorId, groupId, userId, expectedUserId = null) {
+  const {rowCount: admin} = await client.query(
+    "SELECT 1 FROM users WHERE id=$1 AND role='ADMIN' AND account_status='ACTIVE' FOR UPDATE", [actorId]);
+  if (!admin) throw groupError('FORBIDDEN', 'Aktif admin yetkisi gerekiyor.', 403);
+  const {rowCount: group} = await client.query("SELECT 1 FROM groups WHERE id=$1 AND status='ACTIVE' FOR UPDATE", [groupId]);
+  if (!group) throw groupError('GROUP_INACTIVE', 'Aktif grup kaydı bulunamadı.', 404);
+  const {rows: [target]} = await client.query(`SELECT u.id,u.role,u.group_title,gm.role AS group_role
+    FROM group_members gm JOIN users u ON u.id=gm.user_id
+    WHERE gm.group_id=$1 AND gm.user_id=$2 AND gm.status='ACTIVE'
+      AND u.account_status='ACTIVE' AND u.role<>'ADMIN' FOR UPDATE OF gm,u`, [groupId,userId]);
+  if (!target) throw groupError('GROUP_MEMBER_REQUIRED', 'Başkanlık için bu grupta aktif bir üye seçin.', 400);
+  const {rowCount: otherGroup} = await client.query(
+    "SELECT 1 FROM group_members WHERE user_id=$1 AND group_id<>$2 AND status='ACTIVE'", [userId,groupId]);
+  if (otherGroup) throw groupError('OTHER_GROUP_ROLE', 'Üyenin birden fazla aktif grubu var. Önce grup kapsamını netleştirin.');
+  const {rows: holders} = await client.query(`SELECT u.id FROM group_members gm JOIN users u ON u.id=gm.user_id
+    WHERE gm.group_id=$1 AND gm.status='ACTIVE'
+      AND (gm.role='PRESIDENT' OR u.role='PRESIDENT' OR u.group_title='PRESIDENT') FOR UPDATE OF gm,u`, [groupId]);
+  if (holders.length > 1) throw groupError('GROUP_ROLE_AMBIGUOUS', 'Birden fazla başkan kaydı var. Grup rollerini kontrol edin.');
+  const currentId = holders[0]?.id ?? null;
+  if (currentId === target.id && target.group_role === 'PRESIDENT' && target.role === 'PRESIDENT' && target.group_title === 'PRESIDENT') return;
+  if (currentId !== target.id && currentId !== expectedUserId) {
+    throw groupError('ROLE_CHANGED', 'Başkan ataması değişmiş. Listeyi yenileyin.');
+  }
+  const formerId = currentId !== target.id ? currentId : null;
+  await setMembershipOperationContext(client, actorId, 'ROLE_ASSIGNMENT');
+  if (formerId) await clearGroupPresident(client,groupId,formerId);
+  await client.query("UPDATE group_members SET role='PRESIDENT' WHERE group_id=$1 AND user_id=$2", [groupId,userId]);
+  await client.query("UPDATE users SET role='PRESIDENT',group_title='PRESIDENT' WHERE id=$1", [userId]);
+  await enforceGroupCapacity(client,[groupId]);
+  if (formerId) await handoffGroupApplications(client,groupId,formerId);
+}
+
 export function installGroupPresidency(app,{pool,authenticateToken}){
+  app.put('/api/admin/groups/:id/president', authenticateToken, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const groupId = req.params.id;
+    const {userId,expectedUserId} = req.body ?? {};
+    if (!isUuid(groupId) || !isUuid(userId) || (expectedUserId !== null && !isUuid(expectedUserId))
+      || Object.keys(req.query).length || Object.keys(req.body).some(key => !['userId','expectedUserId'].includes(key))) {
+      return res.status(400).json({error:'Geçersiz başkan ataması isteği.'});
+    }
+    let client;
+    try {
+      client = await pool.connect();
+      await beginGroupMutation(client);
+      await setGroupPresident(client,req.user.id,groupId,userId,expectedUserId?.toLowerCase() ?? null);
+      await client.query('COMMIT');
+      res.json({success:true,groupId,userId});
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => {});
+      sendGroupMutationError(res,error);
+    } finally {
+      client?.release();
+    }
+  });
+
   app.put('/api/groups/:id/responsibilities', authenticateToken, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     if (!isUuid(req.user.id)) return res.sendStatus(401);

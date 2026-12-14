@@ -2638,6 +2638,11 @@ try {
   const original = (await expectStatus(call('POST', approvePath, recoveryChair.id, {}), 200)).offerId;
   const accepted = await expectStatus(accept(recoveryCandidate.id, original), 200);
   const inFlight = await expectStatus(pay(recoveryCandidate.id, original), 200);
+  const giftWithPendingPayment = await expectStatus(call('POST',
+    '/admin/membership/candidates/' + recoveryCandidate.id + '/place-member', admin.id,
+    {groupId:recoveryGroup,plan:'4_MONTHS'}), 409);
+  assert.equal(giftWithPendingPayment.code, 'OFFER_PAYMENT_REVIEW_REQUIRED');
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM group_members WHERE user_id=$1', [recoveryCandidate.id])).rows[0].n, 0);
   await pool.query("UPDATE membership_offers SET expires_at=now()-interval '1 second' WHERE id=$1", [original]);
   const renew = actor => call('POST', approvePath, actor, { previousOfferId: original });
   assert.equal((await expectStatus(renew(admin.id), 409)).code, 'OFFER_PAYMENT_REVIEW_REQUIRED');
@@ -2667,6 +2672,65 @@ try {
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM notifications WHERE user_id=$1 AND title='Üyelik teklifiniz hazır'",
     [recoveryCandidate.id])).rows[0].n, 2);
   console.log('Visit and offer recovery contract PASS: cancellation, no-show, history, concurrent retries, payment review, renewed consent and one funnel entry');
+
+  process.env.MEMBERSHIP_OFFER_CHECKOUT = 'paused';
+  const repairGroup = (await pool.query("INSERT INTO groups(name,status) VALUES('Membership repair fixture','ACTIVE') RETURNING id")).rows[0].id;
+  const legacyChair = await createUser('Legacy chair', 'Legacy chair profession', { status: 'ACTIVE', role: 'PRESIDENT', title: 'PRESIDENT' });
+  const successor = await createUser('Successor', 'Successor profession');
+  await pool.query("UPDATE users SET subscription_plan='12_MONTHS', subscription_end_date=now()+interval '8 months' WHERE id=$1", [legacyChair.id]);
+  await pool.query("INSERT INTO group_members(user_id,group_id,status,role) VALUES($1,$2,'ACTIVE','MEMBER')", [legacyChair.id,repairGroup]);
+  const readMemberState = async userId => (await pool.query(`SELECT u.subscription_plan,u.subscription_end_date,u.role,gm.role AS group_role,gm.joined_at
+    FROM users u JOIN group_members gm ON gm.user_id=u.id WHERE u.id=$1 AND gm.group_id=$2`, [userId,repairGroup])).rows[0];
+  const originalState = await readMemberState(legacyChair.id);
+  const restorePath = '/admin/membership/members/' + legacyChair.id + '/restore';
+  const repairDetail = '/admin/groups/' + repairGroup + '/detail';
+  const groupMembersPath = '/groups/' + repairGroup + '/members';
+  const presidentPath = '/admin/groups/' + repairGroup + '/president';
+  await expectStatus(call('GET', groupMembersPath, legacyChair.id), 403);
+  const pendingRepair = (await expectStatus(call('GET', repairDetail, admin.id), 200)).members.find(row => row.id === legacyChair.id);
+  assert.equal(pendingRepair.can_restore_membership, true);
+  assert.equal(pendingRepair.group_role, 'MEMBER');
+  await expectStatus(call('POST', restorePath, legacyChair.id, {groupId:repairGroup}), 403);
+  await expectStatus(call('PUT', presidentPath, legacyChair.id, {userId:legacyChair.id,expectedUserId:legacyChair.id}), 403);
+  await expectStatus(call('PUT', presidentPath, admin.id, {userId:successor.id,expectedUserId:legacyChair.id}), 400);
+
+  const restores = await Promise.all(Array.from({length:2}, () =>
+    expectStatus(call('POST', restorePath, admin.id, {groupId:repairGroup}), 200)));
+  assert.equal(restores.filter(row => row.created).length, 1);
+  assert.deepEqual(await readMemberState(legacyChair.id), originalState);
+  const {rows: [restored]} = await pool.query(`SELECT o.id, o.terms_version,o.accepted_at,count(t.offer_id)::int AS tasks
+    FROM membership_offers o LEFT JOIN membership_intro_tasks t ON t.offer_id=o.id
+    WHERE o.user_id=$1 GROUP BY o.id`, [legacyChair.id]);
+  assert.equal(restored.terms_version, 'admin-uzlastirma');
+  assert.equal(restored.accepted_at, null);
+  assert.equal(restored.tasks, 1);
+  assert.equal((await expectStatus(call('GET', repairDetail, admin.id), 200)).members[0].can_restore_membership, false);
+  await expectStatus(call('GET', groupMembersPath, legacyChair.id), 200);
+  await expectStatus(call('PUT', presidentPath, admin.id, {userId:legacyChair.id,expectedUserId:legacyChair.id}), 200);
+  assert.deepEqual(await readMemberState(legacyChair.id), {...originalState, group_role:'PRESIDENT'});
+  for (const suffix of ['members','events','visitors','activities','substitutes','referrals']) {
+    assert.ok(Array.isArray(await expectStatus(call('GET', '/groups/' + repairGroup + '/' + suffix, legacyChair.id), 200)));
+  }
+  const degreePath = degreeReviewPath + '/' + restored.id + '/approve';
+  await expectStatus(call('POST', degreePath, admin.id, {degree:'III'}), 200);
+  await expectStatus(call('POST', degreePath, admin.id, {degree:'III'}), 200);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM membership_degree_grants WHERE user_id=$1 AND degree=$2', [legacyChair.id,'III'])).rows[0].n, 1);
+
+  const directPath = '/admin/membership/candidates/' + successor.id + '/place-member';
+  const directBody = {groupId:repairGroup,plan:'4_MONTHS'};
+  await expectStatus(call('POST', directPath, admin.id, directBody), 200);
+  const directState = await readMemberState(successor.id);
+  await expectStatus(call('POST', directPath, admin.id, directBody), 200);
+  await expectStatus(call('POST', directPath, admin.id, {...directBody,plan:'12_MONTHS'}), 409);
+  assert.deepEqual(await readMemberState(successor.id), directState);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM membership_offers WHERE user_id=$1', [successor.id])).rows[0].n, 1);
+  await expectStatus(call('PUT', presidentPath, admin.id, {userId:successor.id,expectedUserId:null}), 409);
+  assert.equal((await readMemberState(legacyChair.id)).group_role, 'PRESIDENT');
+  await expectStatus(call('PUT', presidentPath, admin.id, {userId:successor.id,expectedUserId:legacyChair.id}), 200);
+  assert.equal((await readMemberState(legacyChair.id)).group_role, 'MEMBER');
+  assert.deepEqual(await readMemberState(successor.id), {...directState, role:'PRESIDENT',group_role:'PRESIDENT'});
+  console.log('Admin membership contract PASS: legacy repair, scoped presidency, activation and degree retries, unchanged subscription and access boundaries.');
+
   console.log('Membership offer contract PASS: visit to Degree I, scoped event pricing and late legacy payment review.');
 } catch (error) {
   console.error(error);

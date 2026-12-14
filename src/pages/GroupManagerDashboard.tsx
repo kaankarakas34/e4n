@@ -178,8 +178,13 @@ function GroupManagementOverview() {
                 setSubstitutes(subs); setReferrals(refs);
                 setViewingMeeting(null); setMeetingAttendance([]);
                 setLoadedFor(readContext);
-            } catch {
-                if (!cancelled) setLoadError('Yönetim paneli yüklenemedi. Tekrar deneyin.');
+            } catch (error) {
+                if (!cancelled) {
+                    const denied = error instanceof Error && 'status' in error && error.status === 403;
+                    setLoadError(denied
+                        ? 'Bu grup için yönetim erişimi doğrulanamadı. Yönetici, grup görevinizi ve üyelik kaydınızı kontrol edebilir.'
+                        : 'Yönetim paneli yüklenemedi. Tekrar deneyin.');
+                }
             } finally {
                 if (!cancelled) setLoading(false);
             }

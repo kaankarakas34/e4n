@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import { api } from '../api/api';
+import { applicationError } from '../api/groupApplications';
 import { AdminMemberDirectory } from '../components/AdminMemberDirectory';
 import {sortMembersNewestFirst} from '../api/adminMemberDirectory';
 import { Card, CardContent, CardHeader, CardTitle } from '../shared/Card';
@@ -192,7 +193,7 @@ export function AdminMembers() {
       setMembers(members.map(m => m.id === memberId ? { ...m, role: newRole } : m));
     } catch (error) {
       console.error('Rol güncellenirken hata:', error);
-      alert('Rol güncellenemedi.');
+      alert(applicationError(error));
     }
   };
 
@@ -429,7 +430,7 @@ export function AdminMembers() {
                               className="text-xs border border-gray-300 rounded px-2 py-1 max-w-[140px]"
                             >
                               <option value="MEMBER">Üye</option>
-                              <option value="PRESIDENT">Başkan</option>
+                              {member.role === 'PRESIDENT' && <option value="PRESIDENT">Başkan</option>}
                               <option value="VICE_PRESIDENT">Başkan Yrd.</option>
                               <option value="SECRETARY_TREASURER">Sekreter/Sayman</option>
                               <option value="EDUCATION_COORDINATOR">Eğitim Koor.</option>

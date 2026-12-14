@@ -153,13 +153,20 @@ export async function claimOfferPayment(pool, { offerId, userId, plan, amount, r
 
 // The caller holds the group mutation lock and the verified invoice row.
 // Pilot, üyeliği "yeni üye teklifi" kaydından tanır. Admin eliyle veya başka yoldan gruba yazılan üyeler için de açılır.
-export async function ensureMemberOffer(client, userId, groupId, approvedBy, profession) {
+export async function ensureMemberOffer(client, userId, groupId, approvedBy, profession, restored = false) {
   const existing = await client.query("SELECT 1 FROM membership_offers WHERE user_id=$1 AND group_id=$2 AND activation_status='NEW_MEMBER' AND superseded_at IS NULL", [userId, groupId]);
-  if (existing.rowCount) return;
+  if (existing.rowCount) return false;
+  const other = await client.query("SELECT 1 FROM membership_offers WHERE user_id=$1 AND group_id<>$2 AND activation_status='NEW_MEMBER' AND superseded_at IS NULL", [userId, groupId]);
+  if (other.rowCount) throw groupError('MEMBERSHIP_TRANSFER_REQUIRED', 'Üyelik kaydı başka bir gruba bağlı. Önce üyelik devrini inceleyin.');
+  const { rows: [payment] } = await client.query(`SELECT ${renewalPaymentPending('$1')} AS pending`, [userId]);
+  if (payment.pending) throw groupError('OFFER_PAYMENT_REVIEW_REQUIRED', 'Üyelik için açık bir ödeme incelemesi var. Önce ödeme durumunu sonuçlandırın.');
+  const source = restored ? 'admin-uzlastirma' : 'admin-hediye';
+  const note = restored ? 'Mevcut üyelik admin tarafından sürece bağlandı.' : 'Hediye üyelik: admin tarafından doğrudan verildi.';
   const { rows: [offer] } = await client.query(`INSERT INTO membership_offers(user_id,group_id,approved_by,profession,prices,
       terms_version,terms_text,accepted_terms_version,accepted_at,expires_at,activation_status,activated_at)
-    VALUES ($1,$2,$3,$4,'{"4_MONTHS":0,"8_MONTHS":0,"12_MONTHS":0}','admin-hediye','Hediye üyelik: admin tarafından doğrudan verildi.',
-      'admin-hediye',now(),now(),'NEW_MEMBER',now()) RETURNING id`, [userId, groupId, approvedBy, profession]);
+    VALUES ($1,$2,$3,$4,'{"4_MONTHS":0,"8_MONTHS":0,"12_MONTHS":0}',$5,$6,
+      CASE WHEN NOT $7::boolean THEN $5 END,CASE WHEN NOT $7::boolean THEN now() END,
+      now(),'NEW_MEMBER',now()) RETURNING id`, [userId, groupId, approvedBy, profession, source, note, restored]);
   const assignee = await findIntroAssignee(client, groupId, userId);
   await client.query('INSERT INTO membership_intro_tasks(offer_id,assignee_id) VALUES($1,$2)', [offer.id, assignee]);
   await assignCurrentOrientationProgram(client, offer.id);
@@ -168,6 +175,26 @@ export async function ensureMemberOffer(client, userId, groupId, approvedBy, pro
       VALUES ($1,'SYSTEM','Yeni üye için ilk birebir','İlk birebir görüşmesini planlayın.',$2)`,
     [assignee, '/group-management?tab=intro-tasks&group=' + groupId + '&task=' + offer.id]);
   }
+  return true;
+}
+
+async function restoreMemberOffer(client, actorId, userId, groupId) {
+  if (!isUuid(userId) || !isUuid(groupId)) throw groupError('DIRECT_MEMBER_INVALID', 'Üye ve grup seçin.', 400);
+  if (!(await client.query("SELECT 1 FROM users WHERE id=$1 AND role='ADMIN' AND account_status='ACTIVE'", [actorId])).rowCount) {
+    throw groupError('DIRECT_MEMBER_FORBIDDEN', 'Bu işlem için aktif admin yetkisi gerekiyor.', 403);
+  }
+  const { rows: [member] } = await client.query(`SELECT u.profession
+    FROM users u JOIN group_members gm ON gm.user_id=u.id
+    JOIN groups g ON g.id=gm.group_id
+    WHERE u.id=$1 AND gm.group_id=$2 AND gm.status='ACTIVE' AND g.status='ACTIVE'
+      AND u.role<>'ADMIN' AND u.account_status='ACTIVE'
+      AND u.subscription_plan IS NOT NULL AND u.subscription_end_date>now()
+    FOR UPDATE OF u,gm,g`, [userId, groupId]);
+  if (!member?.profession?.trim()) {
+    throw groupError('ACTIVE_MEMBERSHIP_REQUIRED', 'Aktif aboneliği ve bu grupta aktif kaydı bulunan bir üye seçin.');
+  }
+  const created = await ensureMemberOffer(client, userId, groupId, actorId, member.profession, true);
+  return { groupId, created };
 }
 
 // Yönetici bir pilot adayını grupta "aktif" yaptığında, pilotun tanıdığı üye kaydı da açılır.
@@ -175,9 +202,10 @@ export async function ensureMemberOffer(client, userId, groupId, approvedBy, pro
 export async function ensureOfferForActivatedMember(client, userId, groupId, approvedBy) {
   if (!enabled()) return;
   const { rows: [user] } = await client.query(`SELECT profession FROM users WHERE id=$1 AND role='MEMBER'
-    AND account_status='ACTIVE' AND created_at>=$2::timestamptz
+    AND account_status='ACTIVE' AND subscription_plan IS NOT NULL AND subscription_end_date>now()
+    AND created_at>=$2::timestamptz
     AND NOT EXISTS(SELECT 1 FROM membership_offers o WHERE o.user_id=users.id AND o.activation_status='NEW_MEMBER')`, [userId, pilotVisitsFrom()]);
-  if (user?.profession?.trim()) await ensureMemberOffer(client, userId, groupId, approvedBy, user.profession);
+  if (user?.profession?.trim()) await ensureMemberOffer(client, userId, groupId, approvedBy, user.profession, true);
 }
 
 // Admin, adayı tanışma/ziyaret/ödeme adımlarını atlayarak doğrudan üye yapar.
@@ -187,19 +215,28 @@ export async function placeCandidateAsMember(client, actorId, userId, groupId, p
   if (!(await client.query("SELECT 1 FROM users WHERE id=$1 AND role='ADMIN' AND account_status='ACTIVE'", [actorId])).rowCount) {
     throw groupError('DIRECT_MEMBER_FORBIDDEN', 'Bu işlem için yetkiniz yok.', 403);
   }
-  const { rows: [user] } = await client.query(`SELECT id,profession FROM users WHERE id=$1 AND role='MEMBER'
+  const { rows: [user] } = await client.query(`SELECT id,profession,subscription_plan,
+    coalesce(account_status='ACTIVE' AND subscription_plan IS NOT NULL AND subscription_end_date>now(),false) AS subscribed
+    FROM users WHERE id=$1 AND role='MEMBER'
     AND account_status IN ('ACTIVE','UNSUBSCRIBED','PENDING') FOR UPDATE`, [userId]);
   if (!user) throw groupError('DIRECT_MEMBER_UNAVAILABLE', 'Bu hesap doğrudan üye yapılamaz.', 404);
-  // Bu grupta zaten aktif üye olan (ör. önceki doğrudan atama) için yer kontrolü atlanır; eksik kayıtlar tamamlanır.
+  if (user.subscribed && user.subscription_plan !== plan) {
+    throw groupError('SUBSCRIPTION_ALREADY_ACTIVE', 'Üyenin aktif aboneliği var. Süreyi değiştirmek için abonelik işlemlerini kullanın.');
+  }
+  if (!(await client.query("SELECT 1 FROM groups WHERE id=$1 AND status='ACTIVE' FOR UPDATE", [groupId])).rowCount) {
+    throw groupError('GROUP_INACTIVE', 'Grup aktif değil.');
+  }
   const already = await client.query("SELECT 1 FROM group_members WHERE user_id=$1 AND group_id=$2 AND status='ACTIVE'", [userId, groupId]);
-  if (!already.rowCount) await assertSeat(client, { group_id: groupId, user_id: userId, profession: user.profession });
-  await setMembershipOperationContext(client, actorId, 'MEMBER_STATUS');
-  await client.query(`INSERT INTO group_members(user_id,group_id,status,role) VALUES ($1,$2,'ACTIVE','MEMBER')
-    ON CONFLICT (user_id,group_id) DO UPDATE SET status='ACTIVE',role='MEMBER',joined_at=now()`, [userId, groupId]);
-  await client.query(`UPDATE users SET subscription_plan=$2,
+  if (!already.rowCount) {
+    await assertSeat(client, { group_id: groupId, user_id: userId, profession: user.profession });
+    await setMembershipOperationContext(client, actorId, 'MEMBER_STATUS');
+    await client.query(`INSERT INTO group_members(user_id,group_id,status,role) VALUES ($1,$2,'ACTIVE','MEMBER')
+      ON CONFLICT (user_id,group_id) DO UPDATE SET status='ACTIVE',role='MEMBER',joined_at=now()`, [userId, groupId]);
+  }
+  if (!user.subscribed) await client.query(`UPDATE users SET subscription_plan=$2,
     subscription_end_date=((now() AT TIME ZONE 'UTC') + make_interval(months=>$3)) AT TIME ZONE 'UTC',
     account_status='ACTIVE', last_reminder_trigger=NULL WHERE id=$1`, [userId, plan, months]);
-  await ensureMemberOffer(client, userId, groupId, actorId, user.profession);
+  await ensureMemberOffer(client, userId, groupId, actorId, user.profession, user.subscribed);
   return { groupId };
 }
 
@@ -359,6 +396,8 @@ export function installMembershipOffers(app, { pool, authenticateToken, membersh
   app.post('/api/admin/membership/candidates/:userId/place-member', authenticateToken, route(async req =>
     inGroupTransaction(pool, client => placeCandidateAsMember(client, req.user.id, req.params.userId,
       req.body?.groupId, req.body?.plan))));
+  app.post('/api/admin/membership/members/:userId/restore', authenticateToken, route(async req =>
+    inGroupTransaction(pool, client => restoreMemberOffer(client, req.user.id, req.params.userId, req.body?.groupId))));
   const introQueue = scoped => (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     if (!enabled()) return res.json({ enabled: false });

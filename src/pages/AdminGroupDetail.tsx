@@ -5,10 +5,11 @@ import { useAuthStore } from '../stores/authStore';
 import { Card, CardContent, CardHeader, CardTitle } from '../shared/Card';
 import { Button } from '../shared/Button';
 import { api } from '../api/api';
+import { applicationError } from '../api/groupApplications';
 import {useGroupMemberActions} from '../hooks/useGroupMemberActions';
 import { useMembershipPilotMode } from '../hooks/useMembershipPilotMode';
 import { adminGroupDetailApi, groupMoney, groupRecordStatus } from '../api/adminGroupDetail';
-import type { AdminGroupDetailSnapshot } from '../api/adminGroupDetail';
+import type { AdminGroupDetailSnapshot, GroupDetailMember } from '../api/adminGroupDetail';
 import { GroupMembershipPanel } from '../components/GroupMembershipPanel';
 import { CoordinatorAssignment } from '../components/CoordinatorAssignment';
 import { Layers, Users, ArrowLeft, BarChart3, DollarSign, Calendar, UserPlus, Trash2, Send, FileCheck } from 'lucide-react';
@@ -64,6 +65,56 @@ export function AdminGroupDetail() {
     const [presidentNotice,setPresidentNotice]=useState({groupTitle:'',text:''});
     const presidentContext=useRef(readContext);presidentContext.current=readContext;
     const presidentLock=useRef(false);
+    async function assignPresident(member: GroupDetailMember, expectedUserId: string | null) {
+        if (presidentLock.current || !id || user?.role !== 'ADMIN') return;
+        if (!confirm(`${member.full_name} bu grubun başkanı olarak atansın mı?`)) return;
+        const context = readContext;
+        presidentLock.current = true;
+        setPresidentBusy(true);
+        setPresidentNotice({groupTitle:'PRESIDENT',text:''});
+        try {
+            await api.assignGroupPresident(id, member.id, expectedUserId);
+            if (presidentContext.current !== context) return;
+            setAssignModalOpen(false);
+            setPresidentNotice({groupTitle:'PRESIDENT',text:'Grup başkanı atandı.'});
+            setRetryCount(count => count + 1);
+        } catch (error) {
+            if (presidentContext.current === context) {
+                setAssignModalOpen(false);
+                setPresidentNotice({groupTitle:'PRESIDENT',text:applicationError(error)});
+                setRetryCount(count => count + 1);
+            }
+        } finally {
+            presidentLock.current = false;
+            setPresidentBusy(false);
+        }
+    }
+    const restoreLock=useRef(false);
+    const [restoring, setRestoring] = useState(false);
+    const [restoreNotice, setRestoreNotice] = useState('');
+    async function restoreMembership(member: GroupDetailMember) {
+        if (restoreLock.current || !id || user?.role !== 'ADMIN' || !member.can_restore_membership) return;
+        if (!confirm(`${member.full_name} için eksik üyelik kaydı tamamlansın mı? Abonelik süresi ve grup görevi korunur.`)) return;
+        const context = readContext;
+        restoreLock.current = true;
+        setRestoring(true);
+        setRestoreNotice('');
+        try {
+            await api.restoreGroupMembership(member.id, id, user.id);
+            if (presidentContext.current === context) {
+                setRestoreNotice(`${member.full_name} için üyelik kaydı tamamlandı.`);
+                setRetryCount(count => count + 1);
+            }
+        } catch (error) {
+            if (presidentContext.current === context) {
+                setRestoreNotice(applicationError(error));
+                setRetryCount(count => count + 1);
+            }
+        } finally {
+            restoreLock.current = false;
+            setRestoring(false);
+        }
+    }
     async function removePresident(userId:string,groupTitle:string,title:string){
         if(presidentLock.current||!id||user?.role!=='ADMIN')return;
         if(!confirm(`${title} atamasını kaldırmak istiyor musunuz? Üye grupta kalır.`))return;
@@ -73,7 +124,7 @@ export function AdminGroupDetail() {
         finally{presidentLock.current=false;setPresidentBusy(false);}
     }
     const currentContext = useRef(readContext); currentContext.current = readContext;
-    useEffect(() => { setShowEditModal(false); setAssignModalOpen(false); setIsSaving(false); setPresidentNotice({groupTitle:'',text:''}); }, [readContext]);
+    useEffect(() => { setShowEditModal(false); setAssignModalOpen(false); setIsSaving(false); setPresidentNotice({groupTitle:'',text:''}); setRestoreNotice(''); }, [readContext]);
 
     // Dynamic Stats
     const stats = {
@@ -645,6 +696,13 @@ export function AdminGroupDetail() {
 
                                                 {user?.role === 'ADMIN' && (
                                                     <div className="mt-2">
+                                                        {roleDef.group_title === 'PRESIDENT' && current?.group_role === 'MEMBER' && (
+                                                            <Button type="button" size="sm" variant="outline" disabled={presidentBusy}
+                                                                className="mb-2 w-full"
+                                                                onClick={() => void assignPresident(current, current.id)}>
+                                                                Başkanlık kaydını tamamla
+                                                            </Button>
+                                                        )}
                                                         <Button
                                                             size="sm"
                                                             variant="outline"
@@ -678,7 +736,9 @@ export function AdminGroupDetail() {
                             </CardHeader>
                             <CardContent>
                                 <div className="overflow-x-auto">
-                                    {memberActions.error&&<div role="alert" className="p-3 text-red-700">{memberActions.error} <Button disabled={memberActions.busy} onClick={memberActions.refresh}>Listeyi kontrol et</Button></div>}<table className="min-w-full divide-y divide-gray-200">
+                                    {memberActions.error&&<div role="alert" className="p-3 text-red-700">{memberActions.error} <Button disabled={memberActions.busy} onClick={memberActions.refresh}>Listeyi kontrol et</Button></div>}
+                                    {restoreNotice && <p className="mb-3 text-sm" role="status">{restoreNotice}</p>}
+                                    <table className="min-w-full divide-y divide-gray-200">
                                         <thead className="bg-gray-50">
                                             <tr>
                                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">İsim</th>
@@ -724,6 +784,12 @@ export function AdminGroupDetail() {
                                                         </span>
                                                     </td>
                                                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                                        {user.role === 'ADMIN' && member.can_restore_membership && (
+                                                            <Button size="sm" variant="outline" disabled={restoring}
+                                                                onClick={() => void restoreMembership(member)}>
+                                                                Üyelik kaydını tamamla
+                                                            </Button>
+                                                        )}
                                                         {(member.status === 'PENDING' || member.status === 'REQUESTED') && (
                                                             <div className="flex justify-end space-x-2">
                                                                 <Button size="sm" disabled={memberActions.blocked} className="bg-green-600 hover:bg-green-700 text-white" onClick={async () => {
@@ -1010,38 +1076,27 @@ export function AdminGroupDetail() {
                             </p>
 
                             <div className="mb-6">
-                                <label className="block text-sm font-medium text-gray-700 mb-1">Üye Ara</label>
-                                <UserSelect
+                                {targetRoleDef.group_title === 'PRESIDENT' ? (
+                                    <select aria-label="Bu grupta aktif üye seç" className="w-full rounded border border-gray-300 bg-white p-2"
+                                        value="" disabled={presidentBusy} onChange={event => {
+                                            const member = members.find(row => row.id === event.target.value);
+                                            if (member) void assignPresident(member, currentAssignee?.id ?? null);
+                                        }}>
+                                        <option value="">Bu grupta aktif üye seçin</option>
+                                        {members.filter(member => member.status === 'ACTIVE' && member.role !== 'ADMIN')
+                                            .map(member => <option key={member.id} value={member.id}>{member.full_name}</option>)}
+                                    </select>
+                                ) : <UserSelect
                                     placeholder="İsim ile üye ara..."
                                     className="w-full"
                                     onSelect={async (selectedUser) => {
                                         if (confirm(`${selectedUser.name} kişisini ${targetRoleDef?.title} olarak atamak istiyor musunuz?`)) {
                                             try {
-                                                // Demote current if exists (Swap)
                                                 if (currentAssignee) {
-                                                    await api.assignRole(
-                                                        currentAssignee.id,
-                                                        'MEMBER', // Demote to plain Member
-                                                        '',       // Clear group_title (empty string or null)
-                                                        id,
-                                                        'GROUP'
-                                                    );
+                                                    await api.assignRole(currentAssignee.id, 'MEMBER', '', id, 'GROUP');
                                                 }
-
-                                                // Promote new
-                                                await api.assignRole(
-                                                    selectedUser.id,
-                                                    targetRoleDef.role,
-                                                    targetRoleDef.group_title,
-                                                    id,
-                                                    'GROUP'
-                                                );
-
-                                                // Refresh
-                                                {
-                                                    const groupMembers = (await api.getGroupMembers(id!)) || [];
-                                                    setMembers(groupMembers);
-                                                }
+                                                await api.assignRole(selectedUser.id, targetRoleDef.role, targetRoleDef.group_title, id, 'GROUP');
+                                                setRetryCount(count => count + 1);
                                                 setAssignModalOpen(false);
                                                 alert('Atama başarıyla yapıldı.');
                                             } catch (err: any) {
@@ -1049,7 +1104,7 @@ export function AdminGroupDetail() {
                                             }
                                         }
                                     }}
-                                />
+                                />}
                             </div>
 
                             <div className="flex justify-end">

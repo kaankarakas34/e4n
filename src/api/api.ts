@@ -1093,6 +1093,23 @@ export const api = {
   async assignRole(userId: string, role: string, groupTitle?: string, contextId?: string, type?: 'GROUP' | 'POWER_TEAM') {
     return await request('/admin/assign-role', { method: 'POST', body: JSON.stringify({ userId, role, groupTitle, contextId, type }) });
   },
+  async assignGroupPresident(groupId: string, userId: string, expectedUserId: string | null) {
+    const result = await request(`/admin/groups/${groupId}/president`, {
+      method: 'PUT', body: JSON.stringify({ userId, expectedUserId }),
+    });
+    if (result?.success !== true || result.groupId !== groupId || result.userId !== userId) {
+      throw new Error('Başkan ataması doğrulanamadı. Listeyi yenileyin.');
+    }
+  },
+  async restoreGroupMembership(userId: string, groupId: string, ownerId: string) {
+    const result = await request(`/admin/membership/members/${userId}/restore`, {
+      method: 'POST', body: JSON.stringify({ groupId }),
+    }, false, ownerId);
+    if (result?.groupId !== groupId || typeof result.created !== 'boolean') {
+      throw new Error('Üyelik kaydı doğrulanamadı. Listeyi yenileyin.');
+    }
+    return result.created;
+  },
   async assignGroupResponsibility(groupId: string, userId: string, groupTitle: string, expectedUserId: string | null) {
     return await request(`/groups/${groupId}/responsibilities`, { method: 'PUT',
       body: JSON.stringify({ userId, groupTitle, expectedUserId }) });

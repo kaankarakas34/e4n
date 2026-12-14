@@ -2,7 +2,7 @@ import {validGroupCapacity} from './adminGroupCatalog';
 import type {GroupCapacity} from './adminGroupCatalog';
 import { referralTransport } from './api';
 import type { ReferralMetric } from './personalReports';
-export interface GroupDetailMember { id:string; full_name:string; profession:string|null; email:string|null; role:string|null; status:string|null; created_at:string|null; absence_count:number; performance_score:number|null; performance_color:string|null }
+export interface GroupDetailMember { id:string; full_name:string; profession:string|null; email:string|null; role:string|null; group_role?:string|null; can_restore_membership?:boolean; status:string|null; created_at:string|null; absence_count:number; performance_score:number|null; performance_color:string|null }
 export interface GroupDetailEvent { id:string; topic:string; date:string; attendees_count:number; present_count:number }
 export interface GroupDetailVisitor { id:string; name:string; profession:string|null; company:string|null; email:string|null; visited_at:string; status:string|null; inviter_name:string|null }
 export interface GroupDetailReferral { id:string; status:string|null; amount:string|null; created_at:string; from_member_name:string; to_member_name:string }
@@ -37,6 +37,8 @@ export function validAdminGroupDetail(data:any,owner:string,id:string):data is A
   if(['meeting_day','meeting_time','meeting_link','visitor_email_subject','visitor_email_template','status'].some(k=>!text(data.group[k])))return false;
   if(data.members.some((r:any)=>typeof r.full_name!=='string'||!count(r.absence_count)
       ||['profession','email','role','status','performance_color'].some(k=>!text(r[k]))
+      ||r.group_role!==undefined&&!text(r.group_role)
+      ||r.can_restore_membership!==undefined&&typeof r.can_restore_membership!=='boolean'
       ||r.created_at!==null&&!date(r.created_at)||r.performance_score!==null&&(typeof r.performance_score!=='number'||!Number.isFinite(r.performance_score)))
     ||data.events.some((r:any)=>typeof r.topic!=='string'||!date(r.date)||!count(r.attendees_count)||!count(r.present_count)||r.present_count>r.attendees_count)
     ||data.visitors.some((r:any)=>typeof r.name!=='string'||!date(r.visited_at)||['profession','company','email','status','inviter_name'].some(k=>!text(r[k])))

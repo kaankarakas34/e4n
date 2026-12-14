@@ -2,6 +2,7 @@ import { isOrientationVideoUrl, membershipPilotEnabled } from './membership-pilo
 import { createHash } from 'node:crypto';
 import { beginGroupMutation, groupError, isUuid, sendGroupMutationError } from './group-capacity.js';
 import { introAssigneeJoins, introAssigneeRole } from './membership-intro-assignment.js';
+import { grantedDegrees } from './membership-degree-review.js';
 import { trainingContributionSql } from './membership-training-contribution.js';
 import { headlessLmsEnabled, listHeadlessOrientationVideos } from './headless-lms-course.js';
 
@@ -187,7 +188,7 @@ export function installMembershipOrientation(app, { pool, authenticateToken }) {
       ]);
       return { enabled: true, orientation: {
         status: membership.approved_at ? 'MEMBER' : 'NEW_MEMBER',
-        degree: membership.approved_at ? 'I' : null,
+        degree: membership.approved_at ? (await grantedDegrees(pool, [membership.member_id])).get(membership.member_id) ?? 'I' : null,
         approvedAt: membership.approved_at,
         groupName: membership.group_name,
         assignedName: membership.assigned_role ? membership.assigned_name : null,

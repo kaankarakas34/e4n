@@ -158,8 +158,8 @@ export async function ensureMemberOffer(client, userId, groupId, approvedBy, pro
   if (existing.rowCount) return;
   const { rows: [offer] } = await client.query(`INSERT INTO membership_offers(user_id,group_id,approved_by,profession,prices,
       terms_version,terms_text,accepted_terms_version,accepted_at,expires_at,activation_status,activated_at)
-    VALUES ($1,$2,$3,$4,'{"4_MONTHS":0,"8_MONTHS":0,"12_MONTHS":0}','admin-dogrudan','Admin tarafından doğrudan üye yapıldı.',
-      'admin-dogrudan',now(),now(),'NEW_MEMBER',now()) RETURNING id`, [userId, groupId, approvedBy, profession]);
+    VALUES ($1,$2,$3,$4,'{"4_MONTHS":0,"8_MONTHS":0,"12_MONTHS":0}','admin-hediye','Hediye üyelik: admin tarafından doğrudan verildi.',
+      'admin-hediye',now(),now(),'NEW_MEMBER',now()) RETURNING id`, [userId, groupId, approvedBy, profession]);
   const assignee = await findIntroAssignee(client, groupId, userId);
   await client.query('INSERT INTO membership_intro_tasks(offer_id,assignee_id) VALUES($1,$2)', [offer.id, assignee]);
   await assignCurrentOrientationProgram(client, offer.id);

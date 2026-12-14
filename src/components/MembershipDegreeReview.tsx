@@ -67,14 +67,21 @@ export function MembershipDegreeReview() {
                         </div>
                         <p className="font-medium text-slate-900">
                           {degree ? `Derece ${degree.id} · ${degree.name}` : 'Yeni Üye'}
+                          {member.gift && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Hediye üyelik</span>}
                         </p>
                         <dl className="text-slate-700">
                           <dt className="text-xs">Başkan onayı</dt>
                           <dd>{member.approvedAt ? <ReviewDate value={member.approvedAt} /> : 'Bekliyor'}</dd>
-                          {!member.approvedAt && <Button type="button" size="sm" variant="outline" className="mt-1" onClick={async () => {
-                            if (!confirm(member.name + ' için Derece I verilsin mi? Giriş adımları ve başkan onayı atlanır.')) return;
-                            try { await api.approveDegreeAsAdmin(member.offerId); setRevision(value => value + 1); } catch { alert('Derece verilemedi. Tekrar deneyin.'); }
-                          }}>Derece I ver</Button>}
+                          <select aria-label={member.name + ' için derece ata'} className="mt-1 rounded border border-slate-300 bg-white p-1.5" value=""
+                            onChange={async event => {
+                              const next = event.target.value;
+                              if (!next || !confirm(member.name + ' için Derece ' + next + ' verilsin mi? Giriş adımları ve başkan onayı atlanır, üyeye bildirim gitmez.')) return;
+                              try { await api.approveDegreeAsAdmin(member.offerId, next); setRevision(value => value + 1); }
+                              catch (error: any) { alert(error?.message || 'Derece verilemedi. Tekrar deneyin.'); }
+                            }}>
+                            <option value="">Derece ata…</option>
+                            {membershipDegrees.map(entry => <option key={entry.id} value={entry.id}>Derece {entry.id} · {entry.name}</option>)}
+                          </select>
                         </dl>
                         <dl className="text-slate-700">
                           <dt className="text-xs">Giriş eğitimi katkısı</dt>

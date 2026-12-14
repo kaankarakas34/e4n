@@ -2,6 +2,18 @@ import { membershipPilotEnabled } from './membership-pilot.js';
 import { groupError, isUuid, sendGroupMutationError } from './group-capacity.js';
 import { trainingContributionSql } from './membership-training-contribution.js';
 
+const degrees = ['I', 'II', 'III', 'IV', 'V'];
+
+// Elle verilen son derece. Tablo henüz kurulmadıysa sessizce boş döner.
+export async function grantedDegrees(pool, userIds) {
+  if (!userIds.length) return new Map();
+  try {
+    const { rows } = await pool.query(`SELECT DISTINCT ON (user_id) user_id,degree FROM membership_degree_grants
+      WHERE user_id = ANY($1::uuid[]) ORDER BY user_id,created_at DESC,id DESC`, [userIds]);
+    return new Map(rows.map(row => [row.user_id, row.degree]));
+  } catch { return new Map(); }
+}
+
 const pageSize = 25;
 
 export function installMembershipDegreeReview(app, { pool, authenticateToken }) {
@@ -12,18 +24,23 @@ export function installMembershipDegreeReview(app, { pool, authenticateToken }) 
     const client = await pool.connect();
     try {
       const { offerId } = req.params;
-      if (!isUuid(offerId)) throw groupError('INVALID_OFFER', 'Geçerli bir üye seçin.', 400);
+      const degree = req.body?.degree ?? 'I';
+      if (!isUuid(offerId) || !degrees.includes(degree)) throw groupError('INVALID_OFFER', 'Geçerli bir üye ve derece seçin.', 400);
       await client.query('BEGIN');
       if (!(await client.query("SELECT 1 FROM users WHERE id=$1 AND role='ADMIN' AND account_status='ACTIVE'", [req.user.id])).rowCount) {
         throw groupError('FORBIDDEN', 'Bu işlem yalnızca aktif adminler içindir.', 403);
       }
       const { rows: [offer] } = await client.query("SELECT user_id FROM membership_offers WHERE id=$1 AND activation_status='NEW_MEMBER' FOR UPDATE", [offerId]);
       if (!offer) throw groupError('OFFER_NOT_FOUND', 'Üye kaydı bulunamadı.', 404);
-      const { rows: [done] } = await client.query(`INSERT INTO membership_orientation_approvals(offer_id,approved_by,evidence)
-        VALUES($1,$2,'{"adminOverride":true}') ON CONFLICT DO NOTHING RETURNING approved_at`, [offerId, req.user.id]);
-      if (done) {
-        await client.query(`INSERT INTO notifications(user_id,type,title,message,action_url)
-          VALUES($1,'SYSTEM','Derece I üyeliğiniz onaylandı','Üyelik dereceniz yönetim tarafından onaylandı.','/dashboard')`, [offer.user_id]);
+      // Sessiz geçiş: üyeye bildirim gönderilmez.
+      await client.query(`INSERT INTO membership_orientation_approvals(offer_id,approved_by,evidence)
+        VALUES($1,$2,'{"adminOverride":true}') ON CONFLICT DO NOTHING`, [offerId, req.user.id]);
+      try {
+        await client.query('SAVEPOINT degree_grant');
+        await client.query('INSERT INTO membership_degree_grants(user_id,degree,granted_by) VALUES($1,$2,$3)', [offer.user_id, degree, req.user.id]);
+      } catch (error) {
+        await client.query('ROLLBACK TO SAVEPOINT degree_grant');
+        if (degree !== 'I') throw groupError('DEGREE_TABLE_MISSING', 'Derece kayıtları henüz kurulmadı. Veritabanı güncellemesi gerekiyor.', 503);
       }
       await client.query('COMMIT');
       return res.json({ approved: true });
@@ -48,7 +65,7 @@ export function installMembershipDegreeReview(app, { pool, authenticateToken }) 
         WITH permitted AS (
           SELECT 1 FROM users WHERE id=$1 AND role='ADMIN' AND account_status='ACTIVE'
         ), current_members AS (
-          SELECT DISTINCT ON (u.id) o.id AS offer_id,o.activated_at,u.id AS member_id,
+          SELECT DISTINCT ON (u.id) o.id AS offer_id,o.activated_at,o.terms_version,u.id AS member_id,
             u.name AS member_name,g.name AS group_name,a.approved_at
           FROM permitted
           JOIN membership_offers o ON o.activation_status='NEW_MEMBER'
@@ -70,12 +87,15 @@ export function installMembershipDegreeReview(app, { pool, authenticateToken }) 
             'offerId',page.offer_id,'name',page.member_name,'groupName',page.group_name,
             'status',CASE WHEN page.approved_at IS NULL THEN 'NEW_MEMBER' ELSE 'MEMBER' END,
             'degree',CASE WHEN page.approved_at IS NOT NULL THEN 'I' END,
+            'gift',page.terms_version IN ('admin-hediye','admin-dogrudan'),'memberId',page.member_id,
             'approvedAt',page.approved_at,'trainingContribution',row_to_json(contribution)
           ) ORDER BY page.activated_at DESC,page.offer_id DESC),'[]'::jsonb) AS members
         FROM page CROSS JOIN LATERAL (${trainingContributionSql('page.member_id')}) contribution
       `, [req.user.id, cursor ?? null, pageSize + 1]);
       if (!result.allowed) throw groupError('FORBIDDEN', 'Bu alan yalnızca aktif adminler içindir.', 403);
       const members = result.members.slice(0, pageSize);
+      const granted = await grantedDegrees(pool, members.map(member => member.memberId));
+      for (const member of members) { const degree = granted.get(member.memberId); if (degree && member.degree) member.degree = degree; delete member.memberId; if (!member.gift) delete member.gift; }
       const nextCursor = result.members.length > pageSize ? members.at(-1).offerId : null;
       return res.json({ enabled: true, members, nextCursor });
     } catch (error) {

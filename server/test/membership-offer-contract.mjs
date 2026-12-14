@@ -65,7 +65,7 @@ const { default: pool } = await import('../src/config/db.js');
 let apiServer;
 try {
   const { applyVersionedSchema } = await import('../src/config/versioned-schema.js');
-  assert.equal((await applyVersionedSchema()).totalVersions, 53);
+  assert.equal((await applyVersionedSchema()).totalVersions, 54);
   assert.deepEqual((await pool.query(`SELECT relrowsecurity,
     has_table_privilege('authenticated',oid,'INSERT') AS writable,
     has_table_privilege('anon',oid,'SELECT') AS readable

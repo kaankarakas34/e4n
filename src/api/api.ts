@@ -1731,6 +1731,12 @@ export const api = {
   async getPublicVisitors() {
     return await request('/admin/public-visitors');
   },
+  async getKabumiAccount(): Promise<{ enabled: boolean; eligible?: boolean; status?: 'none' | 'account' | 'calendar' | 'unknown'; kabumiUrl?: string }> {
+    return await request('/me/kabumi');
+  },
+  async createKabumiLink(): Promise<{ url: string }> {
+    return await request('/me/kabumi/link', { method: 'POST' });
+  },
   async getKabumiBookings(before?: string): Promise<KabumiBookingPage> {
     return await request('/admin/kabumi/bookings' + (before ? '?before=' + encodeURIComponent(before) : ''));
   },

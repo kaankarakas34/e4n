@@ -9,6 +9,7 @@ import { Badge } from '../shared/Badge';
 import { Calendar, Award, Pencil, Building } from 'lucide-react';
 import { useAuthStore } from '../stores/authStore';
 import { mailService, MAIL_TEMPLATES } from '../services/mailService';
+import { KabumiAccountCard } from '../components/KabumiAccountCard';
 
 export function MemberProfile() {
   const { id } = useParams();
@@ -222,6 +223,7 @@ export function MemberProfile() {
           )}
         </div>
 
+        {isMe && <KabumiAccountCard />}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <Card className="lg:col-span-2">
             <CardHeader><CardTitle>{user.name}</CardTitle></CardHeader>

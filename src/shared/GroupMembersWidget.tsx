@@ -6,8 +6,6 @@ import { Card, CardContent, CardHeader, CardTitle } from './Card';
 import { Button } from './Button';
 import { GroupResponsibilities } from '../components/GroupResponsibilities';
 
-const DIAMOND_DATES = ['2026-10-30', '2026-11-12', '2026-11-26', '2026-12-10', '2026-12-24'];
-
 const meetingDate = (value: string) => {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) { const [y, m, d] = value.split('-').map(Number); return new Date(y, m - 1, d); }
   return new Date(value);
@@ -34,11 +32,7 @@ export function GroupMembersWidget() {
   const ready = loadedFor === context && !loading && !error;
   const group = ready ? groups.find(g => g.id === selected) : undefined;
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const rawDates = group ? [
-    ...group.meeting_dates,
-    ...((group.id === '97ebe739-9246-4ffb-b270-54577d092fab' || group.name?.toLowerCase().includes('diamond')) ? DIAMOND_DATES : [])
-  ] : [];
-  const meetings = group ? [...new Set(rawDates)].filter(d => meetingDate(d) >= today).sort((a, b) => meetingDate(a).getTime() - meetingDate(b).getTime()).slice(0, 5) : [];
+  const meetings = group ? [...new Set(group.meeting_dates)].filter(d => meetingDate(d) >= today).sort((a, b) => meetingDate(a).getTime() - meetingDate(b).getTime()).slice(0, 5) : [];
   return <Card><CardHeader><CardTitle>Gruplarım ve toplantılarım</CardTitle></CardHeader><CardContent>
     {!ready && !error ? <p role="status">Grup bilgileri yükleniyor...</p> : error ? <div role="alert"><p>{error}</p><Button onClick={() => setRetry(n => n + 1)}>Grupları tekrar yükle</Button></div>
       : groups.length === 0 ? <p>Aktif grup üyeliğiniz bulunmuyor.</p> : <>

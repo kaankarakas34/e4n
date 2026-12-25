@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { SEO } from '../components/SEO';
 import { Button } from '../shared/Button';
 import { api } from '../api/api';
+import { MeetingCalendar } from '../components/MeetingCalendar';
 import {
   Calendar,
   MapPin,
@@ -58,102 +59,9 @@ export function PublicEventsPage() {
           data = await api.getEvents();
         }
 
-        const diamondFallbackEvents: EventItem[] = [
-          {
-            id: 'diamond-2026-10-30',
-            title: 'Diamond Grubu Toplantısı',
-            description: 'Diamond iş geliştirme ve networking grubu planlı oturumu.',
-            start_at: '2026-10-30T19:30:00+03:00',
-            end_at: '2026-10-30T21:00:00+03:00',
-            location: 'Online (Zoom) • İstanbul',
-            city: 'İstanbul',
-            is_online: true,
-            is_public: true,
-            status: 'PUBLISHED',
-            type: 'meeting',
-            group_name: 'Diamond',
-            is_free: true,
-            price: 0
-          },
-          {
-            id: 'diamond-2026-11-12',
-            title: 'Diamond Grubu Toplantısı',
-            description: 'Diamond iş geliştirme ve networking grubu planlı oturumu.',
-            start_at: '2026-11-12T19:30:00+03:00',
-            end_at: '2026-11-12T21:00:00+03:00',
-            location: 'Online (Zoom) • İstanbul',
-            city: 'İstanbul',
-            is_online: true,
-            is_public: true,
-            status: 'PUBLISHED',
-            type: 'meeting',
-            group_name: 'Diamond',
-            is_free: true,
-            price: 0
-          },
-          {
-            id: 'diamond-2026-11-26',
-            title: 'Diamond Grubu Toplantısı',
-            description: 'Diamond iş geliştirme ve networking grubu planlı oturumu.',
-            start_at: '2026-11-26T19:30:00+03:00',
-            end_at: '2026-11-26T21:00:00+03:00',
-            location: 'Online (Zoom) • İstanbul',
-            city: 'İstanbul',
-            is_online: true,
-            is_public: true,
-            status: 'PUBLISHED',
-            type: 'meeting',
-            group_name: 'Diamond',
-            is_free: true,
-            price: 0
-          },
-          {
-            id: 'diamond-2026-12-10',
-            title: 'Diamond Grubu Toplantısı',
-            description: 'Diamond iş geliştirme ve networking grubu planlı oturumu.',
-            start_at: '2026-12-10T19:30:00+03:00',
-            end_at: '2026-12-10T21:00:00+03:00',
-            location: 'Online (Zoom) • İstanbul',
-            city: 'İstanbul',
-            is_online: true,
-            is_public: true,
-            status: 'PUBLISHED',
-            type: 'meeting',
-            group_name: 'Diamond',
-            is_free: true,
-            price: 0
-          },
-          {
-            id: 'diamond-2026-12-24',
-            title: 'Diamond Grubu Yıl Sonu Toplantısı',
-            description: 'Diamond iş geliştirme ve networking grubu 2026 yıl sonu değerlendirme ve networking toplantısı.',
-            start_at: '2026-12-24T19:30:00+03:00',
-            end_at: '2026-12-24T21:30:00+03:00',
-            location: 'Online (Zoom) • İstanbul',
-            city: 'İstanbul',
-            is_online: true,
-            is_public: true,
-            status: 'PUBLISHED',
-            type: 'meeting',
-            group_name: 'Diamond',
-            is_free: true,
-            price: 0
-          }
-        ];
-
         const baseEvents = Array.isArray(data)
           ? data.filter(e => e.is_public && e.status === 'PUBLISHED')
           : [];
-        diamondFallbackEvents.forEach((fb) => {
-          const fbDate = fb.start_at.split('T')[0];
-          const exists = baseEvents.some(
-            (e) =>
-              String(e.start_at || '').split('T')[0] === fbDate &&
-              (String(e.title || '').toLowerCase().includes('diamond') ||
-                String(e.group_name || '').toLowerCase().includes('diamond'))
-          );
-          if (!exists) baseEvents.push(fb);
-        });
         baseEvents.sort((a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime());
         setEvents(baseEvents);
       } catch {
@@ -509,6 +417,8 @@ export function PublicEventsPage() {
         </div>
       </section>
 
+      <MeetingCalendar ready={!loading} />
+
       {/* Hangi buluşma size uygun? */}
       <section className="py-20 lg:py-24 bg-slate-50 border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -586,7 +496,7 @@ export function PublicEventsPage() {
                   Kapalı grup toplantıları
                 </h3>
                 <p className="text-slate-300 text-sm sm:text-base leading-relaxed mb-6">
-                  Kapalı grup toplantıları, kabul edilmiş grup üyelerinin düzenli çalışma alanıdır. Herkese açık etkinlik takvimine otomatik olarak dahil edilmez. Grup üyeleri kendi toplantı bilgilerini üye alanından takip eder.
+                  Kapalı grup toplantıları, kabul edilmiş grup üyelerinin düzenli çalışma alanıdır. Tarihleri toplantı takviminde görünür. Bağlantı ve katılım bilgileri yalnız üye alanındadır.
                 </p>
                 <button
                   onClick={() => navigate('/kapali-gruplar')}

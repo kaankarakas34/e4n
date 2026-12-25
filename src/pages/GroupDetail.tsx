@@ -421,13 +421,7 @@ export function GroupDetail() {
                                             <p className="text-sm font-medium text-green-600">Gelecek Etkinlikler</p>
                                             <p className="text-2xl font-bold text-gray-900">
                                                 {(() => {
-                                                    const isDiamond = id === '97ebe739-9246-4ffb-b270-54577d092fab' || String(data?.name || '').toLowerCase().includes('diamond');
                                                     const rawDates: string[] = Array.isArray(data?.meeting_dates) ? [...data.meeting_dates] : [];
-                                                    if (isDiamond) {
-                                                        ['2026-10-30', '2026-11-12', '2026-11-26', '2026-12-10', '2026-12-24'].forEach((dd) => {
-                                                            if (!rawDates.some((r: string) => String(r).split('T')[0] === dd)) rawDates.push(dd);
-                                                        });
-                                                    }
                                                     if (rawDates.length === 0) return 'Veri yok';
                                                     const todayMidnight = new Date();
                                                     todayMidnight.setHours(0, 0, 0, 0);
@@ -474,13 +468,7 @@ export function GroupDetail() {
                                         {(() => {
                                             const todayMidnight = new Date();
                                             todayMidnight.setHours(0, 0, 0, 0);
-                                            const isDiamond = id === '97ebe739-9246-4ffb-b270-54577d092fab' || String(data?.name || '').toLowerCase().includes('diamond');
                                             const rawDates: string[] = Array.isArray(data?.meeting_dates) ? [...data.meeting_dates] : [];
-                                            if (isDiamond) {
-                                                ['2026-10-30', '2026-11-12', '2026-11-26', '2026-12-10', '2026-12-24'].forEach((dd) => {
-                                                    if (!rawDates.some((r: string) => String(r).split('T')[0] === dd)) rawDates.push(dd);
-                                                });
-                                            }
                                             const upcomingDates = rawDates
                                                 .map((d: string) => String(d).split('T')[0])
                                                 .filter((d: string) => {

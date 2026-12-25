@@ -55,7 +55,7 @@ import { installAdminMemberDirectory } from './admin-member-directory.js';
 import { installAdminVisitorQueue } from './admin-visitor-queue.js';
 import { installAdminGroupDetail } from './admin-group-detail.js';
 import { groupResponsibilitySql, installWebGroups, hasPilotGroupAccess } from './web-groups.js';
-import { ensureDiamondScheduleSynced } from './diamond-schedule-sync.js';
+import { installMeetingCalendar } from './meeting-calendar.js';
 import { installWebActivities } from './web-activities.js';
 import { installGroupSettings } from './group-settings.js';
 import { installDocuments } from './documents.js';
@@ -246,12 +246,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(retiredGuildRequest);
 app.use('/api/admin', authenticateToken, requireActiveAdmin);
-app.use(async (req, _res, next) => {
-  if (req.url && req.url.startsWith('/api/')) {
-    await ensureDiamondScheduleSynced(pool);
-  }
-  next();
-});
+installMeetingCalendar(app, { pool });
 app.use('/api/admin', adminRoutes);
 // app.use('/api/payment', paymentRoutes);
 

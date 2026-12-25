@@ -85,11 +85,6 @@ export function GroupMeetingDetailPage() {
           });
         }
 
-        // Diamond default meeting dates if group is Diamond and dates are missing
-        if ((gData?.name?.toLowerCase().includes('diamond') || groupId === '97ebe739-9246-4ffb-b270-54577d092fab')) {
-          ['2026-10-30', '2026-11-12', '2026-11-26', '2026-12-10', '2026-12-24'].forEach(d => allDates.add(d));
-        }
-
         // Target date from param or search param or default
         const queryDate = (dateParam || searchParams.get('date') || '').split('T')[0];
         if (queryDate && /^\d{4}-\d{2}-\d{2}$/.test(queryDate)) {
@@ -178,17 +173,11 @@ export function GroupMeetingDetailPage() {
         status: status || 'REGISTERED'
       }));
 
-      // Find if event title is custom (e.g. Yıl Sonu)
-      let topic = 'Grup Toplantısı';
-      if (selectedDate === '2026-12-24') {
-        topic = `${group?.name || 'Grup'} Yıl Sonu Toplantısı`;
-      } else {
-        topic = `${group?.name || 'Grup'} Toplantısı`;
-      }
+      const topic = `${group?.name || 'Grup'} Toplantısı`;
 
       await api.submitAttendance({
         group_id: groupId,
-        meeting_date: `${selectedDate}T${group?.meeting_time || '19:30:00'}`,
+        meeting_date: `${selectedDate}T${group?.meeting_time || '20:00:00'}`,
         topic,
         items
       });
@@ -240,10 +229,7 @@ export function GroupMeetingDetailPage() {
   const allMeetingDates = Array.from(
     new Set([
       ...(Array.isArray(group.meeting_dates) ? group.meeting_dates.map((d: string) => d.split('T')[0]) : []),
-      ...meetings.map((m: any) => (m.date || m.start_at || '').split('T')[0]),
-      ...(group.name?.toLowerCase().includes('diamond') || groupId === '97ebe739-9246-4ffb-b270-54577d092fab'
-        ? ['2026-10-30', '2026-11-12', '2026-11-26', '2026-12-10', '2026-12-24']
-        : [])
+      ...meetings.map((m: any) => (m.date || m.start_at || '').split('T')[0])
     ])
   )
     .filter(Boolean)
@@ -408,9 +394,7 @@ export function GroupMeetingDetailPage() {
                 {group.name} · Haftalık / İki Haftalık Toplantı
               </span>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight mb-2">
-                {selectedDate === '2026-12-24'
-                  ? `${group.name} Yıl Sonu Toplantısı`
-                  : currentMeetingEvent?.title || `${group.name} Toplantısı`}
+                {currentMeetingEvent?.title || `${group.name} Toplantısı`}
               </h1>
               <div className="flex flex-wrap items-center gap-4 text-sm text-slate-300">
                 <span className="flex items-center gap-1.5">
@@ -424,7 +408,7 @@ export function GroupMeetingDetailPage() {
                 </span>
                 <span className="flex items-center gap-1.5">
                   <Clock className="w-4 h-4 text-indigo-400" />
-                  {group.meeting_time ? `${group.meeting_time}` : '19:30:00'}
+                  {group.meeting_time ? `${group.meeting_time}` : 'Saat belirtilmedi'}
                 </span>
                 {group.meeting_link && (
                   <a

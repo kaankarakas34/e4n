@@ -1238,6 +1238,9 @@ export const api = {
   async saveAdminBlog(id:string|null,data:Partial<CmsBlog>,owner:string,reviewConfirmed=false){return cmsResult(await request('/admin/blogs'+(id?'/'+id:''),{method:id?'PUT':'POST',body:JSON.stringify(cmsPayload(data,reviewConfirmed))},false,owner).catch(e=>{throw cmsError(e);}),owner).blog;},
   async archiveAdminBlog(blog:CmsBlog,owner:string){return cmsResult(await request('/admin/blogs/'+blog.id+'/archive',{method:'POST',body:JSON.stringify({revision:blog.revision})},false,owner),owner).blog;},
   // Events (admin-only)
+  async getMeetingCalendar() {
+    return await request('/meeting-calendar');
+  },
   async getPublicEvents() {
     return await request('/events');
   },

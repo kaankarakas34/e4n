@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { SEO } from '../components/SEO';
 import { api } from '../api/api';
+import { NextMeetings, useMeetings } from '../components/MeetingCalendar';
 import { Decor, IntroVideo, SeatTable, Shuffler } from '../components/LandingParts';
 import { still } from '../shared/motion';
 import { alreadyShown } from '../boot';
@@ -46,6 +47,7 @@ export function LandingPage() {
   const root = useRef<HTMLDivElement>(null);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [eventsLoading, setEventsLoading] = useState(true);
+  const { meetings, state: meetingsState } = useMeetings();
 
   useEffect(() => {
     const handleScroll = () => {
@@ -92,7 +94,7 @@ export function LandingPage() {
   }, { scope: root });
 
   // Etkinlikler sonradan gelince sayfa boyu değişir; kaydırma noktaları yeniden hesaplanır.
-  useEffect(() => { ScrollTrigger.refresh(); }, [eventsLoading]);
+  useEffect(() => { ScrollTrigger.refresh(); }, [eventsLoading, meetingsState]);
 
   const toggleFaq = (index: number) => {
     setOpenFaq(openFaq === index ? null : index);
@@ -286,6 +288,15 @@ export function LandingPage() {
           </ul>
         ) : (
           <p className="mt-10 rounded-[24px] border border-[#292929] bg-[#0d0d0d] p-6 text-[#A1A1AA]">Yeni etkinlikler açıklandığında burada yer alacak. Duyuruları topluluk kanallarımızdan takip edebilirsiniz.</p>
+        )}
+        {meetings.length > 0 && (
+          <div className="mt-16">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <h3 className="text-2xl font-black tracking-[-0.045em]">Sıradaki grup toplantıları</h3>
+              <Link to="/etkinlikler#toplanti-takvimi" className="inline-flex min-h-11 items-center gap-2 font-semibold underline decoration-[#D00000] decoration-2 underline-offset-4">Toplantı takvimi<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+            </div>
+            <NextMeetings meetings={meetings} />
+          </div>
         )}
       </section>
 

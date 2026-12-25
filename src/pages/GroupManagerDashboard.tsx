@@ -338,13 +338,7 @@ function GroupManagementOverview() {
                                 {(() => {
                                     const todayMidnight = new Date();
                                     todayMidnight.setHours(0, 0, 0, 0);
-                                    const isDiamond = selectedGroup?.id === '97ebe739-9246-4ffb-b270-54577d092fab' || String(selectedGroup?.name || '').toLowerCase().includes('diamond');
                                     const rawDates: string[] = Array.isArray(selectedGroup?.meeting_dates) ? [...selectedGroup.meeting_dates] : [];
-                                    if (isDiamond) {
-                                        ['2026-10-30', '2026-11-12', '2026-11-26', '2026-12-10', '2026-12-24'].forEach((dd) => {
-                                            if (!rawDates.some((r: string) => String(r).split('T')[0] === dd)) rawDates.push(dd);
-                                        });
-                                    }
                                     const upcomingDates = rawDates
                                         .map((d: string) => String(d).split('T')[0])
                                         .filter((d: string) => {

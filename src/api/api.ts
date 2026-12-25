@@ -1764,6 +1764,9 @@ export const api = {
   async getWaitingIntroCandidates(): Promise<{ candidates: { id: string; name: string; email: string; phone?: string | null; createdAt: string }[] }> {
     return await request('/admin/membership/intro-candidates');
   },
+  async getUnlinkedMembers(): Promise<{ members: { id: string; name: string; email: string; groupId: string; groupName: string; subscribed: boolean }[] }> {
+    return await request('/admin/membership/unlinked-members');
+  },
   async openIntroRequestFor(userId: string) {
     return await request(`/admin/membership/intro-candidates/${encodeURIComponent(userId)}/request`, { method: 'POST' });
   },

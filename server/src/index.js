@@ -54,7 +54,7 @@ import { installShuffleWorkspace, readShuffleWorkspace } from './shuffle-workspa
 import { installAdminMemberDirectory } from './admin-member-directory.js';
 import { installAdminVisitorQueue } from './admin-visitor-queue.js';
 import { installAdminGroupDetail } from './admin-group-detail.js';
-import { groupResponsibilitySql, installWebGroups, hasPilotGroupAccess } from './web-groups.js';
+import { groupResponsibilitySql, groupSettingsAccessSql, groupSettingsResponse, installWebGroups, hasPilotGroupAccess } from './web-groups.js';
 import { installMeetingCalendar } from './meeting-calendar.js';
 import { installWebActivities } from './web-activities.js';
 import { installGroupSettings } from './group-settings.js';
@@ -1802,23 +1802,25 @@ app.get('/api/user/friends', authenticateToken, requireMemberActivity, async (re
 
 // User's Groups & Power Teams
 app.get('/api/user/groups', authenticateToken, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const ownerId = req.user.id;
   const { userId } = req.query;
+  if (!isUuid(ownerId)) return res.sendStatus(401);
+  if (userId !== undefined && !isUuid(userId)) return res.status(400).json({ error: 'Geçersiz üye kimliği.' });
+  if (userId && userId.toLowerCase() !== ownerId.toLowerCase()) {
+    return res.status(403).json({ error: 'Yalnızca kendi grup üyeliklerinizi görüntüleyebilirsiniz.' });
+  }
   try {
-    // Handle mock IDs gracefully or valid UUIDs
-    // If it looks like a mock ID (not standard UUID length/format), return empty or handle
-    if (!userId || userId.length < 30) return res.json([]);
-
     const { rows } = await pool.query(`
-        SELECT g.*
+        SELECT g.*, ${groupSettingsAccessSql()} AS settings_allowed
       FROM groups g
         JOIN group_members gm ON g.id = gm.group_id
         WHERE gm.user_id = $1 AND gm.status = 'ACTIVE'
-      `, [userId]);
-    res.json(rows);
-  } catch (e) {
-    // If it's a UUID syntax error (e.g. mock ID passed), just return empty
-    if (e.code === '22P02') return res.json([]);
-    res.status(500).json({ error: e.message });
+      `, [ownerId]);
+    res.json(rows.map(groupSettingsResponse));
+  } catch (error) {
+    console.error('User groups read failed:', error.code || 'UNKNOWN');
+    res.status(500).json({ error: 'Grup üyelikleri yüklenemedi.' });
   }
 });
 
@@ -1842,16 +1844,17 @@ app.get('/api/user/power-teams', authenticateToken, async (req, res) => {
 
 // Groups & Members
 app.get('/api/groups', authenticateToken, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   try {
     const { rows } = await pool.query(`
-        SELECT g.*, 
+        SELECT g.*, ${groupSettingsAccessSql()} AS settings_allowed,
           (SELECT count(*)::int FROM group_members gm WHERE gm.group_id = g.id) as member_count
         FROM groups g
         ORDER BY g.name ASC
-      `);
+      `, [req.user.id]);
     // Ensure meeting_dates is an array if it comes as a string or is null
     const processedRows = rows.map(row => ({
-      ...row,
+      ...groupSettingsResponse(row),
       meeting_dates: Array.isArray(row.meeting_dates) ? row.meeting_dates :
         (typeof row.meeting_dates === 'string' ? JSON.parse(row.meeting_dates) : [])
     }));
@@ -1861,16 +1864,17 @@ app.get('/api/groups', authenticateToken, async (req, res) => {
 
 // Get Single Group by ID
 app.get('/api/groups/:id', authenticateToken, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   try {
     const { rows } = await pool.query(
-      `SELECT g.*, 
+      `SELECT g.*, ${groupSettingsAccessSql()} AS settings_allowed,
              (SELECT count(*)::int FROM group_members gm WHERE gm.group_id = g.id) as member_count
              FROM groups g
-             WHERE g.id = $1`,
-      [req.params.id]
+             WHERE g.id = $2`,
+      [req.user.id, req.params.id]
     );
     if (!rows[0]) return res.status(404).json({ error: 'Grup bulunamadı' });
-    const group = rows[0];
+    const group = groupSettingsResponse(rows[0]);
     group.meeting_dates = Array.isArray(group.meeting_dates) ? group.meeting_dates :
       (typeof group.meeting_dates === 'string' ? JSON.parse(group.meeting_dates) : []);
     res.json(group);
@@ -3651,8 +3655,20 @@ app.get('/api/power-teams/:id/synergy', authenticateToken, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// Ziyaretçi listesini yalnız grubun üyeleri görür; iletişim ve fatura bilgileri yönetim ve ziyaret sorumlularına açıktır.
 app.get('/api/groups/:id/visitors', authenticateToken, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   try {
+    if (!isUuid(req.params.id)) return res.status(400).json({ error: 'Geçersiz grup.' });
+    const { rows: [access] } = await pool.query(`SELECT u.role='ADMIN' AS admin,
+        gm.user_id IS NOT NULL AS member,
+        (gm.role='PRESIDENT' OR to_jsonb(u)->>'group_title' IN ('PRESIDENT','VISITOR_PRESIDENT','MEMBERSHIP_PRESIDENT')) AS manages
+      FROM users u LEFT JOIN group_members gm ON gm.user_id=u.id AND gm.group_id=$2 AND gm.status='ACTIVE'
+      WHERE u.id=$1 AND u.account_status='ACTIVE'`, [req.user.id, req.params.id]);
+    const allowed = access && (access.admin || (access.member &&
+      (!membershipPilotEnabled() || await hasPilotGroupAccess(pool, req.user.id, req.params.id))));
+    if (!allowed) return res.status(403).json({ error: 'Grup ziyaretçilerini görüntüleme yetkiniz yok.' });
+    const fullDetail = access.admin || access.manages;
     const { rows } = await pool.query(
       `SELECT v.*, u.name as inviter_name 
        FROM visitors v 
@@ -3661,8 +3677,12 @@ app.get('/api/groups/:id/visitors', authenticateToken, async (req, res) => {
        ORDER BY v.visited_at DESC`,
       [req.params.id]
     );
-    res.json(rows);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+    res.json(fullDetail ? rows : rows.map(({ id, group_id, inviter_id, inviter_name, name, profession, company, status, visited_at }) =>
+      ({ id, group_id, inviter_id, inviter_name, name, profession, company, status, visited_at })));
+  } catch (error) {
+    console.error('Group visitors read failed:', error.code || 'UNKNOWN');
+    res.status(500).json({ error: 'Grup ziyaretçileri yüklenemedi.' });
+  }
 });
 
 installGroupApplications(app,{pool,authenticateToken});

@@ -48,6 +48,20 @@ export async function listWaitingCandidates(pool, actorId, cutover) {
   return { candidates: rows };
 }
 
+// Grupta aktif olduğu hâlde üyelik kaydı açılmamış, bu yüzden aday ekranı gören üyeler (admin görür).
+export async function listUnlinkedMembers(pool, actorId) {
+  const { rows } = await pool.query(`SELECT u.id,u.name,u.email,g.id AS "groupId",g.name AS "groupName",
+      (u.account_status='ACTIVE' AND u.subscription_plan IS NOT NULL AND u.subscription_end_date>now()) IS TRUE AS subscribed
+    FROM users u JOIN group_members gm ON gm.user_id=u.id AND gm.status='ACTIVE'
+    JOIN groups g ON g.id=gm.group_id AND g.status='ACTIVE'
+    WHERE EXISTS(SELECT 1 FROM users actor WHERE actor.id=$1 AND actor.role='ADMIN' AND actor.account_status='ACTIVE')
+      AND u.role='MEMBER' AND u.account_status IN ('ACTIVE','UNSUBSCRIBED','PENDING')
+      AND NOT EXISTS(SELECT 1 FROM membership_offers o WHERE o.user_id=u.id
+        AND o.activation_status='NEW_MEMBER' AND o.superseded_at IS NULL)
+    ORDER BY g.name,u.name,u.id LIMIT 100`, [actorId]);
+  return { members: rows };
+}
+
 export async function saveIntroRequest(client, userId, cutover, ref) {
   const existing = await readIntroRequest(client, userId, cutover);
   if (!existing) throw groupError('INTRO_REQUEST_UNAVAILABLE', 'Bu hesap için yeni tanışma isteği açılamıyor.', 403);

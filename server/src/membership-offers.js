@@ -6,7 +6,7 @@ import { assignCurrentOrientationProgram } from './membership-orientation.js';
 import { candidateVisitEligibility, readMembershipJourney, visitOffered } from './membership-journey.js';
 import { findIntroAssignee } from './membership-intro-assignment.js';
 import { hasPilotGroupAccess } from './web-groups.js';
-import { assignIntroAppointmentGroup, candidateAccountFilter, listIntroRequests, listWaitingCandidates, readIntroRequest, saveIntroRequest } from './membership-intro-requests.js';
+import { assignIntroAppointmentGroup, candidateAccountFilter, listIntroRequests, listUnlinkedMembers, listWaitingCandidates, readIntroRequest, saveIntroRequest } from './membership-intro-requests.js';
 import { bookGoogleIntroAppointment, bookLocalIntroAppointment, cancelGoogleIntroAppointment,
   googleIntroAppointmentPilot, localIntroAppointmentPilot } from './membership-intro-pilot.js';
 
@@ -384,6 +384,8 @@ export function installMembershipOffers(app, { pool, authenticateToken, membersh
   }));
   app.get('/api/admin/membership/intro-candidates', authenticateToken, route(async req =>
     listWaitingCandidates(pool, req.user.id, pilotVisitsFrom())));
+  app.get('/api/admin/membership/unlinked-members', authenticateToken, route(async req =>
+    listUnlinkedMembers(pool, req.user.id)));
   app.post('/api/admin/membership/intro-candidates/:userId/request', authenticateToken, route(async req => {
     const { userId } = req.params;
     if (!isUuid(userId)) throw groupError('INTRO_CANDIDATE_INVALID', 'Geçerli bir aday seçin.', 400);

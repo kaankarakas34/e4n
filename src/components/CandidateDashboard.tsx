@@ -57,6 +57,10 @@ function nextStep({ offer, visitRight, offerClosed, introRequest, blockedPayment
       title: 'Tanışma randevunuz iptal edildi',
       detail: 'Kabumi bağlantısından yeniden tarih seçebilirsiniz.',
     };
+    if (Date.parse(appointment.endsAt) <= Date.now()) return {
+      title: 'Tanışma görüşmenizin saati geçti',
+      detail: visitDate.format(new Date(appointment.startsAt)) + ' için randevunuz vardı. Görüştüyseniz yönetimin onayını bekleyin; görüşemediyseniz yeni bir saat seçin.',
+    };
     const hosts = appointment.hosts?.filter(Boolean).join(', ');
     return {
       title: 'Tanışma randevunuz planlandı',
@@ -112,7 +116,8 @@ export function CandidateDashboard({ name, state, onRefresh }: {
   const locked = introPending(state);
   const email = useAuthStore(store => store.user?.email);
   const appointment = state.introRequest?.kabumiAppointment;
-  const booked = appointment?.status === 'confirmed';
+  const past = appointment?.status === 'confirmed' && Date.parse(appointment.endsAt) <= Date.now();
+  const booked = appointment?.status === 'confirmed' && !past;
   const [calendar, setCalendar] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(640);
@@ -171,7 +176,7 @@ export function CandidateDashboard({ name, state, onRefresh }: {
             {step.action}
           </Link>}
           {locked && !booked && !calendar && <Button variant="brand" disabled={busy} onClick={openCalendar}>
-            {busy ? 'Takvim açılıyor…' : 'Tanışma saatini seç'}
+            {busy ? 'Takvim açılıyor…' : past ? 'Yeni saat seç' : 'Tanışma saatini seç'}
           </Button>}
           {locked && booked && <p className="text-sm text-e4n-muted">
             Randevu bilgileri {email} adresine e-posta ile gönderilir; gelmediyse spam (gereksiz) klasörünü kontrol ediniz.

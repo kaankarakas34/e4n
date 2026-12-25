@@ -2707,6 +2707,58 @@ try {
   assert.equal((await expectStatus(call('GET', repairDetail, admin.id), 200)).members[0].can_restore_membership, false);
   await expectStatus(call('GET', groupMembersPath, legacyChair.id), 200);
   await expectStatus(call('PUT', presidentPath, admin.id, {userId:legacyChair.id,expectedUserId:legacyChair.id}), 200);
+  const privateSettings = {
+    meeting_link: 'https://example.invalid/private-meeting',
+    visitor_email_subject: 'Fixture visitor subject',
+    visitor_email_template: 'Fixture visitor template',
+  };
+  await pool.query(`UPDATE groups SET meeting_link=$2,visitor_email_subject=$3,visitor_email_template=$4 WHERE id=$1`,
+    [repairGroup, ...Object.values(privateSettings)]);
+  const groupFrom = rows => rows.find(row => row.id === repairGroup);
+  const readSettings = ({meeting_link, visitor_email_subject, visitor_email_template}) =>
+    ({meeting_link, visitor_email_subject, visitor_email_template});
+  const ownerGroupsResponse = await call('GET', '/user/groups', legacyChair.id);
+  assert.equal(ownerGroupsResponse.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(readSettings(groupFrom(await expectStatus(ownerGroupsResponse, 200))), privateSettings);
+  const legacyOwnerPath = '/user/groups?userId=' + legacyChair.id.toUpperCase();
+  assert.deepEqual(readSettings(groupFrom(await expectStatus(call('GET', legacyOwnerPath, legacyChair.id), 200))), privateSettings);
+  await expectStatus(call('GET', '/user/groups'), 401);
+  await expectStatus(call('GET', '/user/groups?userId=invalid', legacyChair.id), 400);
+  await expectStatus(call('GET', legacyOwnerPath, outsider.id), 403);
+  const hiddenSettings = {meeting_link: null, visitor_email_subject: null, visitor_email_template: null};
+  for (const reader of [outsider, first]) {
+    assert.deepEqual(readSettings(groupFrom(await expectStatus(call('GET', '/groups', reader.id), 200))), hiddenSettings);
+    assert.deepEqual(readSettings(await expectStatus(call('GET', '/groups/' + repairGroup, reader.id), 200)), hiddenSettings);
+  }
+  for (const reader of [legacyChair, admin]) {
+    assert.deepEqual(readSettings(groupFrom(await expectStatus(call('GET', '/groups', reader.id), 200))), privateSettings);
+    assert.deepEqual(readSettings(await expectStatus(call('GET', '/groups/' + repairGroup, reader.id), 200)), privateSettings);
+  }
+  const visitorFixture = (await pool.query(`INSERT INTO visitors(inviter_id,name,email,phone,visited_at,status,group_id)
+    VALUES($1,'Fixture visitor','fixture-visitor@example.invalid','05000000000',now(),'PENDING',$2) RETURNING id`, [admin.id, repairGroup])).rows[0].id;
+  const visitorsPath = '/groups/' + repairGroup + '/visitors';
+  await expectStatus(call('GET', visitorsPath), 401);
+  await expectStatus(call('GET', '/groups/invalid/visitors', admin.id), 400);
+  for (const reader of [outsider, first]) await expectStatus(call('GET', visitorsPath, reader.id), 403);
+  for (const reader of [legacyChair, admin]) {
+    const row = (await expectStatus(call('GET', visitorsPath, reader.id), 200)).find(item => item.id === visitorFixture);
+    assert.equal(row.phone, '05000000000');
+    assert.equal(row.email, 'fixture-visitor@example.invalid');
+  }
+  await expectStatus(call('GET', '/admin/membership/unlinked-members', outsider.id), 403);
+  const unlinked = await createUser('Kaydı eksik üye', 'Fixture unlinked', { status: 'ACTIVE' });
+  await pool.query("INSERT INTO group_members(user_id,group_id,status,role) VALUES($1,$2,'ACTIVE','MEMBER')", [unlinked.id, repairGroup]);
+  const unlinkedIds = async () => (await expectStatus(call('GET', '/admin/membership/unlinked-members', admin.id), 200)).members.map(row => row.id);
+  assert.ok((await unlinkedIds()).includes(unlinked.id));
+  await expectStatus(call('GET', visitorsPath, unlinked.id), 403);
+  await expectStatus(call('POST', '/admin/membership/candidates/' + unlinked.id + '/place-member', admin.id, { groupId: repairGroup, plan: '12_MONTHS' }), 200);
+  assert.ok(!(await unlinkedIds()).includes(unlinked.id));
+  const memberView = (await expectStatus(call('GET', visitorsPath, unlinked.id), 200)).find(row => row.id === visitorFixture);
+  assert.equal(memberView.name, 'Fixture visitor');
+  assert.ok(!('phone' in memberView) && !('email' in memberView));
+  await pool.query('DELETE FROM group_members WHERE user_id=$1 AND group_id=$2', [unlinked.id, repairGroup]);
+  await pool.query('DELETE FROM visitors WHERE id=$1', [visitorFixture]);
+  console.log('Group privacy contract PASS: owner-scoped memberships and scoped settings on both group reads.');
   assert.deepEqual(await readMemberState(legacyChair.id), {...originalState, group_role:'PRESIDENT'});
   for (const suffix of ['members','events','visitors','activities','substitutes','referrals']) {
     assert.ok(Array.isArray(await expectStatus(call('GET', '/groups/' + repairGroup + '/' + suffix, legacyChair.id), 200)));

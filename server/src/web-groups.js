@@ -13,14 +13,37 @@ export const groupResponsibilitySql = `CASE
   THEN to_jsonb(u)->>'group_title'
 END`;
 
+const pilotMemberAccessSql = `(gm.role='PRESIDENT' OR (${groupCoordinatorScope('actor', 'gm')}) OR EXISTS (
+  SELECT 1 FROM membership_offers o WHERE o.user_id=actor.id AND o.group_id=g.id AND o.activation_status='NEW_MEMBER'
+))`;
+
+export function groupSettingsAccessSql() {
+  return `EXISTS (
+    SELECT 1 FROM users actor
+    WHERE actor.id=$1 AND actor.account_status='ACTIVE' AND (actor.role='ADMIN' OR EXISTS (
+      SELECT 1 FROM group_members gm
+      WHERE gm.group_id=g.id AND gm.user_id=actor.id AND gm.status='ACTIVE'
+      ${membershipPilotEnabled() ? `AND g.status='ACTIVE' AND ${pilotMemberAccessSql}` : ''}
+    ))
+  )`;
+}
+
+export function groupSettingsResponse(row) {
+  const {settings_allowed, ...group} = row;
+  if (!settings_allowed) {
+    group.meeting_link = null;
+    group.visitor_email_subject = null;
+    group.visitor_email_template = null;
+  }
+  return group;
+}
+
 export async function hasPilotGroupAccess(pool, actorId, groupId = null) {
   const { rowCount } = await pool.query(`SELECT 1 FROM users actor WHERE actor.id=$1 AND actor.account_status='ACTIVE'
     AND (actor.role='ADMIN' OR EXISTS (
       SELECT 1 FROM group_members gm JOIN groups g ON g.id=gm.group_id AND g.status='ACTIVE'
       WHERE ($2::uuid IS NULL OR gm.group_id=$2) AND gm.user_id=actor.id AND gm.status='ACTIVE'
-        AND (gm.role='PRESIDENT' OR (${groupCoordinatorScope('actor', 'gm')}) OR EXISTS (
-          SELECT 1 FROM membership_offers o WHERE o.user_id=actor.id AND o.group_id=g.id AND o.activation_status='NEW_MEMBER'
-        ))
+        AND ${pilotMemberAccessSql}
     ))`, [actorId, groupId]);
   return rowCount > 0;
 }

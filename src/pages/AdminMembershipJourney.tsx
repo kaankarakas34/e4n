@@ -3,6 +3,7 @@ import { PageHeader } from '../shared/Panel';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MembershipDegreeReview } from '../components/MembershipDegreeReview';
 import { MembershipIntroRequestQueue } from '../components/MembershipIntroRequestQueue';
+import { UnlinkedMembers } from '../components/UnlinkedMembers';
 import { WaitingIntroCandidates } from '../components/WaitingIntroCandidates';
 import { MembershipIntroTasks } from '../components/MembershipIntroTasks';
 import { useAuthStore } from '../stores/authStore';
@@ -32,6 +33,7 @@ export function AdminMembershipJourney() {
         {item.label}
       </Link>)}
     </nav>
+    {section === 'intake' && <UnlinkedMembers key={'u' + user.id} />}
     {section === 'intake' && <WaitingIntroCandidates key={'w' + user.id + ':' + reload} onOpened={() => setReload(n => n + 1)} />}
     {section === 'intake' && <MembershipIntroRequestQueue key={user.id + ':' + reload} showUnavailable />}
     {section === 'visits' && <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">

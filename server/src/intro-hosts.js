@@ -7,7 +7,6 @@ import { validIntroMeetUrl } from './membership-intro-calendar.js';
 const tokenShape = /^[\w-]{32}$/;
 const emailShape = /^[^@\s<>"(),;:]+@[^@\s<>"(),;:]+\.[^@\s<>"(),;:]+$/;
 const hash = token => createHash('sha256').update(token).digest('hex');
-const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => '&#' + char.charCodeAt(0) + ';');
 const fail = (status, code, error) => Object.assign(new Error(error), { status, code });
 const answer = (res, error) => {
   if (error.status) return res.status(error.status).json({ code: error.code, error: error.message });
@@ -41,12 +40,12 @@ export async function refreshHosts(pool, { ids = null, maxAge = 300 } = {}) {
 
 export async function listHosts(pool) {
   const { rows } = await pool.query(`SELECT h.id,h.name,h.email,h.phone,h.meet_url AS "meetUrl",h.provider,h.busy_at AS "readAt",
-      CASE WHEN h.connected_at IS NULL THEN 'INVITED' WHEN h.broken_at IS NOT NULL OR h.busy_at<now()-interval '24 hours' THEN 'BROKEN' ELSE 'CONNECTED' END AS state,
-      h.invite_state AS "inviteState" FROM intro_hosts h WHERE h.removed_at IS NULL ORDER BY coalesce(nullif(h.name,''),h.email),h.id`);
+      CASE WHEN h.connected_at IS NULL THEN 'INVITED' WHEN h.broken_at IS NOT NULL OR h.busy_at<now()-interval '24 hours' THEN 'BROKEN' ELSE 'CONNECTED' END AS state
+    FROM intro_hosts h WHERE h.removed_at IS NULL ORDER BY coalesce(nullif(h.name,''),h.email),h.id`);
   return rows;
 }
 
-export function installIntroHosts(app, { pool, authenticateToken, sendEmail, limiter }) {
+export function installIntroHosts(app, { pool, authenticateToken, limiter }) {
   const emailOf = body => {
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
     if (email.length > 255 || !emailShape.test(email)) throw fail(400, 'EMAIL_INVALID', 'Geçerli bir e-posta yazın.');
@@ -60,18 +59,12 @@ export function installIntroHosts(app, { pool, authenticateToken, sendEmail, lim
     if (!validIntroMeetUrl(host.meetUrl)) throw fail(400, 'MEET_INVALID', 'Google Meet linkini https://meet.google.com/abc-defg-hij biçiminde girin.');
     return host;
   };
+  /** Mail gönderilmez; yönetici bağlantıyı kendisi iletir. Yeni bağlantı eskisini geçersiz kılar. */
   async function invite(id) {
     const token = randomBytes(24).toString('base64url');
-    const { rows: [host] } = await pool.query(`UPDATE intro_hosts SET invite_hash=$2,invite_expires_at=now()+interval '14 days',invite_state='PENDING'
-      WHERE id=$1 AND removed_at IS NULL RETURNING name,email`, [id, hash(token)]);
-    if (!host) throw fail(404, 'NOT_FOUND', 'Kişi bulunamadı.');
-    const result = await sendEmail(host.email, 'E4N görüşmeleri için takviminizi bağlayın', '<p>Merhaba' + (host.name && ' ' + escapeHtml(host.name)) + ',</p>'
-      + '<p>E4N tanışma görüşmelerini yapacak kişiler arasına eklendiniz. Takviminizi bağladığınızda dolu olduğunuz saatlere görüşme verilmez.</p>'
-      + '<p><a href="' + siteUrl() + '/takvim-bagla/' + token + '">Takvimimi bağla</a></p>'
-      + '<p>Yalnız dolu ve boş saatleriniz kullanılır; etkinliklerinizin adı ve içeriği saklanmaz. Bağlantı 14 gün geçerlidir ve size özeldir, başkasına iletmeyin.</p>').catch(() => null);
-    const state = result?.success ? 'SENT' : 'FAILED';
-    await pool.query('UPDATE intro_hosts SET invite_state=$2 WHERE id=$1', [id, state]);
-    return state;
+    const { rowCount } = await pool.query("UPDATE intro_hosts SET invite_hash=$2,invite_expires_at=now()+interval '14 days' WHERE id=$1 AND removed_at IS NULL", [id, hash(token)]);
+    if (!rowCount) throw fail(404, 'NOT_FOUND', 'Kişi bulunamadı.');
+    return siteUrl() + '/takvim-bagla/' + token;
   }
   const admin = run => async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
@@ -84,7 +77,7 @@ export function installIntroHosts(app, { pool, authenticateToken, sendEmail, lim
   app.post('/api/admin/intro/hosts', authenticateToken, admin(async req => {
     // Yalnız mail istenir; ad, WhatsApp ve Meet linkini kişi takvimini bağlarken kendisi yazar.
     const { rows: [{ id }] } = await pool.query("INSERT INTO intro_hosts(name,email,meet_url,created_by) VALUES ('',$1,'',$2) RETURNING id", [emailOf(req.body), req.user.id]);
-    return { id, inviteState: await invite(id) };
+    return { id, url: await invite(id) };
   }));
   app.put('/api/admin/intro/hosts/:id', authenticateToken, admin(async req => {
     const email = emailOf(req.body);
@@ -101,7 +94,7 @@ export function installIntroHosts(app, { pool, authenticateToken, sendEmail, lim
     });
     return { success: true };
   }));
-  app.post('/api/admin/intro/hosts/:id/invite', authenticateToken, admin(async req => ({ inviteState: await invite(req.params.id) })));
+  app.post('/api/admin/intro/hosts/:id/invite', authenticateToken, admin(async req => ({ url: await invite(req.params.id) })));
   app.delete('/api/admin/intro/hosts/:id', authenticateToken, admin(async req => {
     await transaction(pool, async db => {
       await db.query('SELECT 1 FROM intro_slots WHERE host_id=$1 AND starts_at>now() FOR UPDATE', [req.params.id]);
@@ -116,7 +109,7 @@ export function installIntroHosts(app, { pool, authenticateToken, sendEmail, lim
     return { success: true };
   }));
 
-  // Kişinin maildeki bağlantıyla açtığı sayfa; oturum gerekmez.
+  // Kişinin kendisine iletilen bağlantıyla açtığı sayfa; oturum gerekmez.
   const invited = async token => {
     const { rows: [host] } = tokenShape.test(token ?? '') ? await pool.query(`SELECT id,name,email,phone,meet_url,provider,broken_at FROM intro_hosts
       WHERE invite_hash=$1 AND invite_expires_at>now() AND removed_at IS NULL`, [hash(token)]) : { rows: [] };
@@ -176,7 +169,7 @@ export function installIntroHosts(app, { pool, authenticateToken, sendEmail, lim
     const { provider } = req.params, { code, state } = req.query;
     const [expected, token] = (new RegExp('(?:^|;\\s*)' + cookie + '=([\\w-]+\\.[\\w-]+)').exec(req.headers.cookie ?? '')?.[1] ?? '').split('.');
     res.clearCookie(cookie, cookieOptions());
-    if (!expected || state !== expected || !oauthReady(provider)) throw fail(400, 'STATE_INVALID', 'Bağlantı tamamlanamadı. Maildeki bağlantıyı yeniden açın.');
+    if (!expected || state !== expected || !oauthReady(provider)) throw fail(400, 'STATE_INVALID', 'Bağlantı tamamlanamadı. Size gönderilen bağlantıyı yeniden açın.');
     const host = await invited(token);
     let result = 'tamam';
     try {

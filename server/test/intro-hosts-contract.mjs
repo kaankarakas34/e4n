@@ -73,7 +73,7 @@ async function call(method, path, body, actor, headers = {}) {
 }
 const meet = n => 'https://meet.google.com/abc-defg-hi' + 'xab'[n];
 const person = (name, n, phone) => ({ name, email: name.toLowerCase() + '@example.invalid', phone, meetUrl: meet(n) });
-// Mail yerel testte gitmez; maildeki bağlantının yerine bilinen bir bağlantı konur.
+// Dönen bağlantının yerine bilinen bir bağlantı konur.
 async function invite(id, letter) {
   const token = letter.repeat(32);
   await pool.query("UPDATE intro_hosts SET invite_hash=$2,invite_expires_at=now()+interval '1 day' WHERE id=$1", [id, createHash('sha256').update(token).digest('hex')]);
@@ -93,7 +93,13 @@ try {
   assert.equal((await call('POST', '/admin/intro/hosts', { email: 'x' }, admin)).status, 400);
   // Yalnız mail yeter
   const added = await call('POST', '/admin/intro/hosts', { email: 'mert@example.invalid' }, admin);
-  assert.equal(added.status, 200); assert.equal(added.data.inviteState, 'FAILED');
+  assert.equal(added.status, 200); 
+  // Mail gitmez; dönen bağlantı çalışır, yenisi alınınca eskisi ölür
+  const path = url => { assert.match(url, /^https:\/\/example\.invalid\/takvim-bagla\/[\w-]{32}$/); return url.slice('https://example.invalid'.length); };
+  assert.equal((await call('GET', path(added.data.url))).status, 200);
+  assert.equal((await call('POST', `/admin/intro/hosts/${added.data.id}/invite`, {}, member)).status, 403);
+  const renewed = await call('POST', `/admin/intro/hosts/${added.data.id}/invite`, {}, admin);
+  assert.equal((await call('GET', path(renewed.data.url))).status, 200); assert.equal((await call('GET', path(added.data.url))).status, 404);
   assert.equal((await call('POST', '/admin/intro/hosts', person('Mert', 1, ''), admin)).status, 409);
   const mert = added.data.id, sena = (await call('POST', '/admin/intro/hosts', { email: 'sena@example.invalid' }, admin)).data.id;
   const hostSlots = { hostIds: [mert, sena], days: [day], from: '13:00', to: '15:00', minutes: 60 };

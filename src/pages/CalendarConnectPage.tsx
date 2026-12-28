@@ -10,7 +10,7 @@ const outcomes: Record<string, string> = {
   olmadi: 'Takvim bağlanamadı. Lütfen yeniden deneyin.',
 };
 
-/** Görüşmeyi yapacak kişinin maildeki bağlantıyla açtığı takvim bağlama sayfası. */
+/** Görüşmeyi yapacak kişinin kendisine iletilen bağlantıyla açtığı takvim bağlama sayfası. */
 export function CalendarConnectPage() {
   const { token = '' } = useParams();
   const [query] = useSearchParams();

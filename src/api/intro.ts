@@ -28,7 +28,7 @@ export type AdminSlot = {
 };
 export type IntroHost = {
   id: string; name: string; email: string; phone: string; meetUrl: string; provider: 'google' | 'outlook' | 'link' | null;
-  readAt: string | null; state: 'INVITED' | 'CONNECTED' | 'BROKEN'; inviteState: 'PENDING' | 'SENT' | 'FAILED';
+  readAt: string | null; state: 'INVITED' | 'CONNECTED' | 'BROKEN';
 };
 type HostDetails = Pick<IntroHost, 'name' | 'email' | 'phone' | 'meetUrl'>;
 export type AdminCalendar = { slots: AdminSlot[]; hosts: IntroHost[] };
@@ -81,9 +81,9 @@ export const crmApi = {
   importLeads: (source: string, rows: ImportRow[]): Promise<ImportResult> => send('POST', '/admin/crm/import', { source, rows }),
   retryMeta: (): Promise<{ saved: number; failed: number }> => send('POST', '/admin/crm/meta/retry'),
   calendar: (): Promise<AdminCalendar> => request('/admin/intro/calendar'),
-  addHost: (body: { email: string }): Promise<{ id: string; inviteState: string }> => send('POST', '/admin/intro/hosts', body),
+  addHost: (body: { email: string }): Promise<{ id: string; url: string }> => send('POST', '/admin/intro/hosts', body),
   editHost: (id: string, body: HostDetails): Promise<{ success: boolean }> => send('PUT', host(id), body),
-  inviteHost: (id: string): Promise<{ inviteState: string }> => send('POST', host(id) + '/invite'),
+  inviteHost: (id: string): Promise<{ url: string }> => send('POST', host(id) + '/invite'),
   removeHost: (id: string) => request(host(id), { method: 'DELETE' }),
   openSlots: (plan: { hostIds: string[]; days: string[]; from: string; to: string; minutes: number }): Promise<{ created: number; skipped: number }> => send('POST', '/admin/intro/slots', plan),
   closeSlot: (id: string) => request('/admin/intro/slots/' + encodeURIComponent(id), { method: 'DELETE' }),

@@ -2635,7 +2635,7 @@ app.post('/api/payment/pay', async (req, res) => {
 installMembershipOffers(app, { pool, authenticateToken, membershipPrices, sendEmail });
 installKabumiBookingAdmin(app, { pool, authenticateToken });
 installIntroBookings(app, { pool, authenticateToken, sendEmail, limiter: createRateLimiter({ windowMs: 60 * 1000, max: 40 }) });
-installIntroHosts(app, { pool, authenticateToken, sendEmail, limiter: createRateLimiter({ windowMs: 60 * 1000, max: 30 }) });
+installIntroHosts(app, { pool, authenticateToken, limiter: createRateLimiter({ windowMs: 60 * 1000, max: 30 }) });
 installCrmAdmin(app, { pool, authenticateToken });
 installMemberForms(app, { pool, authenticateToken, requireActiveAdmin });
 installMembershipIntroTasks(app, { pool, authenticateToken });

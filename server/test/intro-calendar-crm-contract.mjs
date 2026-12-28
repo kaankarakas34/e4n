@@ -257,6 +257,36 @@ try {
   assert.equal((await bulk()).data.code, 'ALREADY_SENT'); assert.equal(sent.length, sentBefore + 1);
   assert.equal((await call('POST', `/admin/crm/leads/${fresh.id}/whatsapp`, { once: true }, member)).status, 403);
 
+  // Meta'nın Google Sheet'e yazdığı satırlar: imzasız alınmaz, tekrar gelen atlanır, tanıtım yalnız yeni başvurana bir kez gider
+  const sheetSent = sent.length, sheetLine = (n, extra = {}) => ({ id: 'l:12345678901234' + n, created_time: new Date(Date.now() - 60000).toISOString(), ad_id: 'ag:77', ad_name: 'Reklam S', campaign_name: 'Kampanya S',
+    form_id: 'f:850509851184981', platform: 'ig', 'kendi_işinizin_sahibi_misiniz?': 'evet', 'faaliyet_gösterdiğiniz_sektör?': 'Mimar', full_name: 'Sheet ' + n, phone_number: 'p:+9055500007' + n,
+    email: `sheet${n}@example.invalid`, city: 'Kadıköy', lead_status: 'CREATED', ...extra });
+  const sheet = async (body, secret = 'sheet-fixture') => {
+    const raw = JSON.stringify(body), response = await fetch(base + '/sheet/leads', { method: 'POST', body: raw,
+      headers: { 'content-type': 'application/json', 'x-e4n-signature': createHmac('sha256', secret).update(raw).digest('hex') } });
+    return { status: response.status, data: response.ok ? await response.json() : null };
+  };
+  assert.equal((await sheet({ rows: [sheetLine(10)] })).status, 503);
+  process.env.SHEET_LEADS_SECRET = 'sheet-fixture'; process.env.META_FORM_IDS = '850509851184981';
+  assert.equal((await sheet({ rows: [sheetLine(10)] }, 'baska')).status, 401);
+  assert.equal((await sheet({ rows: [] })).status, 400);
+  const sheetRows = { rows: [sheetLine(10), sheetLine(11, { created_time: '2026-10-01T10:00:00+03:00' }), sheetLine(12, { form_id: 'f:999' }), sheetLine(13, { full_name: '<test lead: dummy data for full_name>' }), sheetLine(14, { phone_number: '', email: '' })] };
+  assert.deepEqual((await sheet(sheetRows)).data, { added: 1, old: 1, reapplied: 0, duplicates: 0, skipped: 3, messaged: 1 });
+  assert.deepEqual((await sheet(sheetRows)).data, { added: 0, old: 0, reapplied: 0, duplicates: 2, skipped: 3, messaged: 0 });
+  const [fromSheet] = await named('Sheet 10');
+  assert.equal(fromSheet.phone, '+905550000710'); assert.equal(fromSheet.profession, 'Mimar'); assert.equal(fromSheet.area, 'IN');
+  const stored = await one('SELECT form_data,status,whatsapp_state FROM public_visitors WHERE id=$1', [fromSheet.id]);
+  assert.equal(stored.form_data.own_business, 'evet'); assert.equal(stored.form_data.meta_ad_id, '77'); assert.equal(stored.form_data.meta_form_id, '850509851184981'); assert.equal(stored.form_data.platform, 'ig');
+  assert.equal(stored.whatsapp_state, 'SENT'); assert.equal(stored.status, 'CONTACTED'); assert.equal(sent.length, sheetSent + 1); assert.equal(sent.at(-1).to, '905550000710');
+  // İki gün önceki başvuru, başka şehir ve boş takvim: kayıt girer, mesaj gitmez
+  const older = new Date(Date.now() - 48 * 3600_000).toISOString();
+  assert.deepEqual((await sheet({ rows: [sheetLine(15, { created_time: older }), sheetLine(16, { city: 'Bursa' })] })).data, { added: 2, old: 0, reapplied: 0, duplicates: 0, skipped: 0, messaged: 0 });
+  const { rows: shut } = await pool.query('UPDATE intro_slots SET closed_at=now() WHERE closed_at IS NULL RETURNING id');
+  assert.equal((await sheet({ rows: [sheetLine(17)] })).data.messaged, 0);
+  await pool.query('UPDATE intro_slots SET closed_at=NULL WHERE id=ANY($1)', [shut.map(item => item.id)]);
+  assert.equal((await named('Sheet 17'))[0].whatsapp_state, null); assert.equal(sent.length, sheetSent + 1);
+  delete process.env.SHEET_LEADS_SECRET; delete process.env.META_FORM_IDS;
+
   // Seçilmeyen formların başvuruları alınmaz
   process.env.META_FORM_IDS = '850509851184981';
   assert.equal(await notifyMeta([70]), 200);

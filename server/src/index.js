@@ -68,6 +68,7 @@ import { claimOfferPayment, ensureOfferForActivatedMember, installMembershipOffe
 import { installKabumiBookingAdmin, installKabumiWebhook } from './kabumi-webhook.js';
 import { installKapsoWebhook } from './kapso.js';
 import { installMetaLeads } from './meta-leads.js';
+import { installSheetLeads } from './sheet-leads.js';
 import { installIntroBookings } from './intro-bookings.js';
 import { installIntroHosts } from './intro-hosts.js';
 import { installCrmAdmin } from './crm-admin.js';
@@ -248,6 +249,7 @@ app.use(cors());
 installKabumiWebhook(app, { pool });
 installKapsoWebhook(app, { pool });
 installMetaLeads(app, { pool });
+installSheetLeads(app, { pool });
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(retiredGuildRequest);

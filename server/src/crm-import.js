@@ -12,8 +12,9 @@ function clean(row) {
     profession: text(row?.profession, 255), form, appliedAt: Date.parse(form.created_time) };
 }
 
-/** Dosyadaki başvuruları ekler. Kayıtlı kişi ikinci kez eklenmez; yeniden başvuran eski lead yeni adaylara geçer. */
-export async function importLeads(pool, { source, rows, actorId }) {
+/** Dosyadaki başvuruları ekler. Kayıtlı kişi ikinci kez eklenmez; yeniden başvuran eski lead yeni adaylara geçer. onFresh: yeni adaylara giren her kayıt için, işlem bitince çağrılır. */
+export async function importLeads(pool, { source, rows, actorId, onFresh }) {
+  const fresh = [];
   const result = { added: 0, old: 0, reapplied: 0, duplicates: 0 };
   await transaction(pool, async db => {
     await db.query("SELECT pg_advisory_xact_lock(hashtextextended('crm-lead',0))");
@@ -31,14 +32,17 @@ export async function importLeads(pool, { source, rows, actorId }) {
           phone=coalesce(nullif(phone,''),$3),email=coalesce(nullif(email,''),$4),legacy=false WHERE id=$1`, [known.id, JSON.stringify(form), lead.phone, lead.email]);
         await logEvent(db, known.id, 'REAPPLIED', '', actorId);
         result.reapplied++;
+        fresh.push({ id: known.id, appliedAt: lead.appliedAt });
         continue;
       }
-      await db.query(`INSERT INTO public_visitors(name,email,phone,profession,source,status,kvkk_accepted,form_data,legacy)
-        VALUES ($1,$2,$3,$4,$5,'PENDING',true,$6,$7)`, [lead.name, lead.email, lead.phone, lead.profession || 'Ziyaretçi', source,
+      const { rows: [{ id }] } = await db.query(`INSERT INTO public_visitors(name,email,phone,profession,source,status,kvkk_accepted,form_data,legacy)
+        VALUES ($1,$2,$3,$4,$5,'PENDING',true,$6,$7) RETURNING id`, [lead.name, lead.email, lead.phone, lead.profession || 'Ziyaretçi', source,
         JSON.stringify({ ...lead.form, payment_status: 'FREE', payment_amount: 0 }), old]);
       result[old ? 'old' : 'added']++;
+      if (!old) fresh.push({ id, appliedAt: lead.appliedAt });
     }
   });
+  if (onFresh) await Promise.all(fresh.map(onFresh));
   return result;
 }
 

@@ -5,7 +5,7 @@ date: 2026-12-28
 
 # Aday randevu ve CRM akışı / 28 Aralık 2026
 
-Durum: `claude/e4n-randevu-crm` dalında yerel. Commit, üretim migration'ı ve canlı yayın yapılmadı.
+Durum: `4e8a49e` 28 Aralık 2026'da üretimde, migration 0056 uygulandı. Meta bildirimi, Kapso mesajları ve takvim saatleri henüz açık değil; canlı CRM ekranı yönetici oturumuyla görülmedi.
 
 ## Kararlar
 
@@ -26,8 +26,8 @@ Durum: `claude/e4n-randevu-crm` dalında yerel. Commit, üretim migration'ı ve 
 
 ## Yayın sırası
 
-1. `0056_intro_calendar_and_crm.sql` üretime uygulanır. Kod bu tablolar olmadan yayınlanamaz.
-2. Kod yayınlanır, CRM'deki Görüşme takvimi bölümünden saatler açılır.
+1. Tamam: `0056_intro_calendar_and_crm.sql` üretime uygulandı.
+2. Kod yayında. Kalan: CRM'deki Görüşme takvimi bölümünden saatler açılır.
 3. Vercel'e `META_APP_SECRET`, `META_VERIFY_TOKEN`, `META_PAGE_ACCESS_TOKEN`, `META_FORM_IDS`, `KAPSO_API_KEY`, `KAPSO_PHONE_NUMBER_ID`, `KAPSO_WELCOME_TEMPLATE`, `KAPSO_NUDGE_TEMPLATE`, `KAPSO_MEETING_TEMPLATE`, `KAPSO_WEBHOOK_SECRET`, `KAPSO_WELCOME_VIDEO_URL` girilir.
 4. Meta sayfası uygulamanın `leadgen` olayına abone edilir (`/api/meta/leads`). Kapso webhook'u `/api/kapso/webhook` adresine bağlanır.
 5. WhatsApp şablonu onaylanır: gövdede ad, düğmede `https://www.event4network.com/gorusme/{{1}}`. Video için herkese açık MP4 gerekir; YouTube linki kullanılamaz. Hatırlatma şablonlarında düğme aynıdır; gövdede ad, görüşme hatırlatmasında ayrıca tarih ve saat ({{2}}) bulunur.
@@ -36,7 +36,7 @@ Durum: `claude/e4n-randevu-crm` dalında yerel. Commit, üretim migration'ı ve 
 
 - Geçti: `intro-calendar-crm`, `kabumi-webhook`, `membership-offer`, `membership-pilot-preflight`, `membership-intro-scheduling`, `admin-access` sözleşmeleri, `npm run check`, build, değişen ekranlarda lint.
 - Tarayıcıda örnek kişilerle: takvim sayfası, aday ana sayfası, CRM panosu, aday ayrıntısı, saat açma, CSV aktarımı, Bugün listesi, cevap yazma, görüşme sonucu, sorumlu, rapor; masaüstü ve mobil.
-- 7-27 Aralık Meta dosyasındaki 55 başvurunun hiçbiri canlı CRM'de yok. Aynı dosyanın form alanları CRM alanlarıyla 55 kişide eksiksiz eşleşti: 47 hizmet alanında, 3 dışında, 5 kontrol bekler.
+- 7-27 Aralık Meta dosyasındaki 55 başvuru 28 Aralık'ta canlıya eklendi, mesaj gönderilmedi: 47 hizmet alanında, 3 dışında, 5 kontrol bekler. Canlı sayım: 405 eski, 55 yeni kayıt.
 - Meta API okuması geçti (Graph API Explorer, E4N Lead Connector, v27.0): form aktif, 89 başvuru okunuyor, dosyadaki 55 başvurunun hepsi API'de var; kalan 34 kayıt 13-28 Ekim tarihli. Başvuru alanları ve reklam adı geliyor. Canlı bildirim (webhook) ve kalıcı sayfa anahtarı açık.
 - Çalıştırılmadı: `web-jobs-target-rules-and-scheduler` ve `web-job-operations` sözleşmeleri (Docker kapalı).
 - Denenmedi: gerçek Meta başvurusu, gerçek WhatsApp mesajı (video başlığının biçimi dahil), gerçek e-posta.

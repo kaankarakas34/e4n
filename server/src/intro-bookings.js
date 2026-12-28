@@ -19,9 +19,27 @@ const answer = (res, error) => {
 const openSlot = `${hostReady} AND ${hostFree} AND s.closed_at IS NULL AND s.starts_at>now()+interval '2 hours' AND s.starts_at<now()+interval '60 days'
   AND NOT EXISTS(SELECT 1 FROM intro_bookings taken WHERE taken.slot_id=s.id AND taken.state<>'cancelled')`;
 
+/**
+ * Sabit saatler: takvimi bağlı herkes için bugünden başlayarak 14 gün, her gün 10.00-19.00, yarım saatlik. Öğle arası (12.00-13.00) hiçbir yoldan açılmaz.
+ * Elle kapatılan saat yeniden açılmaz. INTRO_HOURS ile değişir (ör. 09:00-18:00), "off" ile kapanır.
+ */
+async function openFixedHours(pool) {
+  const [, from, to] = /^(\d{2}:\d{2})-(\d{2}:\d{2})$/.exec(process.env.INTRO_HOURS || '10:00-19:00') ?? [];
+  if (!from) return;
+  await pool.query(`INSERT INTO intro_slots(host_id,starts_at,ends_at,meet_url)
+    SELECT h.id,t.at,t.at+interval '30 minutes',h.meet_url FROM intro_hosts h,
+      (SELECT (day+$1::time+n*interval '30 minutes') AT TIME ZONE 'Europe/Istanbul' AS at,$1::time-time '00:00'+n*interval '30 minutes' AS clock
+        FROM generate_series((now() AT TIME ZONE 'Europe/Istanbul')::date::timestamp,(now() AT TIME ZONE 'Europe/Istanbul')::date+interval '13 days',interval '1 day') day,
+          generate_series(0,47) n WHERE $1::time-time '00:00'+(n+1)*interval '30 minutes'<=$2::time-time '00:00') t
+    WHERE h.removed_at IS NULL AND h.connected_at IS NOT NULL AND h.meet_url<>'' AND t.at>now() AND (t.clock>=interval '13 hours' OR t.clock+interval '30 minutes'<=interval '12 hours')
+      AND NOT EXISTS(SELECT 1 FROM intro_slots s WHERE s.host_id=h.id AND tstzrange(s.starts_at,s.ends_at)&&tstzrange(t.at,t.at+interval '30 minutes'))
+    ON CONFLICT DO NOTHING`, [from, to]);
+}
+
 /** Adayın takviminde seçebileceği en az bir saat var mı? */
 export async function hasOpenSlot(pool) {
   await refreshHosts(pool);
+  await openFixedHours(pool);
   return Boolean((await pool.query(`SELECT 1 FROM intro_slots s JOIN intro_hosts h ON h.id=s.host_id WHERE ${openSlot} LIMIT 1`)).rowCount);
 }
 
@@ -103,6 +121,7 @@ export function installIntroBookings(app, { pool, authenticateToken, sendEmail, 
     try {
       const visitor = await visitorFor(pool, req.params.token);
       await refreshHosts(pool);
+      await openFixedHours(pool);
       return res.json(await publicState(pool, visitor));
     } catch (error) { return answer(res, error); }
   });
@@ -194,6 +213,7 @@ export function installIntroBookings(app, { pool, authenticateToken, sendEmail, 
     res.set('Cache-Control', 'private, no-store');
     try {
       await refreshHosts(pool);
+      await openFixedHours(pool);
       const { rows: slots } = await pool.query(`SELECT s.id,s.starts_at AS "startsAt",s.ends_at AS "endsAt",s.meet_url AS "meetUrl",
           s.host_id AS "hostId",u.name AS host,b.id AS "bookingId",b.state,b.email_state AS "emailState",v.id AS "visitorId",v.name AS "visitorName",v.phone AS "visitorPhone",
           b.id IS NULL AND NOT (${hostReady} AND ${hostFree}) AS hidden
@@ -219,7 +239,7 @@ export function installIntroBookings(app, { pool, authenticateToken, sendEmail, 
       if (known !== people.length) throw fail(400, 'HOST_INVALID', 'Görüşmeyi yapacak kişiyi seçin.');
       const starts = [...new Set(days)].flatMap(day => {
         const list = [];
-        for (let at = start; at + minutes <= end; at += minutes) list.push(day + ' ' + String(Math.floor(at / 60)).padStart(2, '0') + ':' + String(at % 60).padStart(2, '0'));
+        for (let at = start; at + minutes <= end; at += minutes) if (at >= 13 * 60 || at + minutes <= 12 * 60) list.push(day + ' ' + String(Math.floor(at / 60)).padStart(2, '0') + ':' + String(at % 60).padStart(2, '0'));
         return list;
       });
       const { rowCount: created } = await pool.query(`INSERT INTO intro_slots(host_id,starts_at,ends_at,meet_url,created_by)

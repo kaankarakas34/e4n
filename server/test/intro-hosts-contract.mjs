@@ -49,6 +49,7 @@ const provider = createServer(async (req, res) => {
 await once(provider, 'listening');
 const fake = 'http://127.0.0.1:' + provider.address().port;
 Object.assign(process.env, {
+  INTRO_HOURS: 'off',
   NODE_ENV: 'test', VERCEL: '1', KABUMI_WEBHOOK_SECRET: '', E4N_INTRO_APPOINTMENTS: '', SMTP_HOST: '127.0.0.1', SMTP_PORT: '1', PUBLIC_SITE_URL: 'https://example.invalid',
   MEMBERSHIP_OFFER_CHECKOUT: 'paused', MEMBERSHIP_OFFER_VISITS_FROM: new Date(Date.now() - 3600000).toISOString(),
   CALENDAR_TEST_ORIGIN: fake, GOOGLE_CALENDAR_CLIENT_ID: 'g', GOOGLE_CALENDAR_CLIENT_SECRET: 'g', MICROSOFT_CALENDAR_CLIENT_ID: 'm', MICROSOFT_CALENDAR_CLIENT_SECRET: 'm',
@@ -212,6 +213,24 @@ try {
   assert.equal((await call('DELETE', '/admin/intro/hosts/' + mert, null, admin)).status, 200);
   assert.equal(await hostState(mert), undefined);
   assert.equal((await one('SELECT calendar_secret FROM intro_hosts WHERE id=$1', [mert])).calendar_secret, null);
+
+  // Sabit saatler: takvimi bağlı kişi için her gün 10.00-19.00 (UTC 07.00-16.00); kapatılan saat geri açılmaz
+  delete process.env.INTRO_HOURS;
+  const far = new Date(Date.now() + 6 * 86400000).toISOString().slice(0, 10);
+  const fixed = async () => (await call('GET', '/gorusme/' + ceren.booking_token)).data.slots.filter(slot => slot.startsAt.startsWith(far));
+  await Promise.all([fixed(), fixed(), fixed()]);
+  const opened = await fixed();
+  assert.equal(opened.length, 16); assert.ok(!opened.some(slot => slot.startsAt.slice(11, 13) === '09')); assert.equal(opened[0].startsAt, far + 'T07:00:00.000Z'); assert.equal(opened.at(-1).endsAt, far + 'T16:00:00.000Z');
+  const calendar14 = (await call('GET', '/admin/intro/calendar', null, admin)).data.slots.filter(slot => !slot.bookingId);
+  assert.equal(new Set(calendar14.map(slot => slot.startsAt.slice(0, 10))).size >= 13, true);
+  assert.ok(calendar14.every(slot => slot.hostId === sena));
+  assert.equal((await call('DELETE', '/admin/intro/slots/' + opened[3].id, null, admin)).status, 200);
+  assert.deepEqual((await fixed()).map(slot => slot.id), opened.filter((_, index) => index !== 3).map(slot => slot.id));
+  assert.equal((await call('POST', `/gorusme/${ceren.booking_token}/book`, { slotId: opened[0].id })).status, 201);
+  assert.equal((await fixed()).length, 14);
+  // Elle açarken de öğle arası atlanır
+  const lunch = { hostIds: [sena], days: [new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10)], from: '11:00', to: '14:00', minutes: 45 };
+  assert.equal((await call('POST', '/admin/intro/slots', lunch, admin)).data.created, 2);
   console.log('Intro hosts contract PASS');
 } finally {
   server.closeAllConnections(); server.close(); provider.close(); await pool.end();

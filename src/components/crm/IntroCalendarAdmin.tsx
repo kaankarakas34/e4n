@@ -21,7 +21,7 @@ function daysBetween(first: string, last: string, picked: number[]) {
 
 export function IntroCalendarAdmin({ onOpenLead, onChanged }: { onOpenLead: (id: string) => void; onChanged: () => Promise<void> }) {
   const [data, setData] = useState<AdminCalendar | null>(null);
-  const [plan, setPlan] = useState({ hostIds: null as string[] | null, first: today(), last: new Date(Date.now() + 13 * 86400000).toISOString().slice(0, 10), days: [1, 2, 3, 4, 5], from: '10:00', to: '17:00', minutes: 30 });
+  const [plan, setPlan] = useState({ hostIds: null as string[] | null, first: today(), last: new Date(Date.now() + 13 * 86400000).toISOString().slice(0, 10), days: [0, 1, 2, 3, 4, 5, 6], from: '19:00', to: '20:00', minutes: 30 });
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -84,12 +84,12 @@ export function IntroCalendarAdmin({ onOpenLead, onChanged }: { onOpenLead: (id:
       <section className={panel}><h2 className="font-bold">Yaklaşan görüşmeler ({upcoming.length})</h2>
         {upcoming.length ? list(upcoming) : <p className="mt-2 text-sm text-slate-600">Planlanmış görüşme yok.</p>}</section>
       <section className={panel}><h2 className="font-bold">Açık saatler</h2>
-        {data && !free.length && <p className="mt-2 text-sm text-slate-600">Açık saat yok. Adaylar şu anda görüşme seçemez.</p>}
+        {data && !free.length && <p className="mt-2 text-sm text-slate-600">Açık saat yok. Bir kişi takvimini bağlayınca her gün 10.00–19.00 arası kendiliğinden açılır.</p>}
         {free.some(([, slots]) => slots.some(slot => slot.hidden)) && <p className="mt-2 text-sm text-slate-600">Üstü çizili saatte kişi dolu veya takvimi bağlı değil; o kişi için adaya gösterilmez.</p>}
-        {free.map(([day, slots]) => <div key={day} className="mt-4"><h3 className="text-sm font-semibold">{day}</h3>
+        {free.map(([day, slots], index) => <details key={day} open={index === 0} className="mt-4"><summary className="min-h-9 cursor-pointer text-sm font-semibold">{day} · {slots.filter(slot => !slot.hidden).length} boş</summary>
           <div className="mt-2 flex flex-wrap gap-2">{slots.map(slot => <button key={slot.id} type="button" disabled={busy} title={slot.host + (slot.hidden ? ' · Takvimi dolu veya bağlı değil, aday görmez' : '') + ' · Kapatmak için tıklayın'}
             aria-label={slot.host + ' ' + clock.format(new Date(slot.startsAt)) + ' saatini kapat'} onClick={() => act(() => crmApi.closeSlot(slot.id))}
-            className={'min-h-9 rounded-md border px-3 text-sm tabular-nums hover:border-red-600 hover:text-red-700 ' + (slot.hidden ? 'border-dashed border-slate-300 text-slate-500 line-through' : 'border-slate-300')}>{clock.format(new Date(slot.startsAt))}{hosts.length > 1 && ' ' + slot.host.split(' ')[0]} ×</button>)}</div></div>)}
+            className={'min-h-9 rounded-md border px-3 text-sm tabular-nums hover:border-red-600 hover:text-red-700 ' + (slot.hidden ? 'border-dashed border-slate-300 text-slate-500 line-through' : 'border-slate-300')}>{clock.format(new Date(slot.startsAt))}{hosts.length > 1 && ' ' + slot.host.split(' ')[0]} ×</button>)}</div></details>)}
       </section>
       <KabumiBookings />
     </div>
@@ -101,7 +101,8 @@ export function IntroCalendarAdmin({ onOpenLead, onChanged }: { onOpenLead: (id:
         return created + ' saat açıldı.' + (skipped ? ' ' + skipped + ' saat geçmişte kaldığı veya zaten açık olduğu için atlandı.' : '');
       });
     }}>
-      <h2 className="text-base font-bold">Saat aç</h2>
+      <h2 className="text-base font-bold">Ek saat aç</h2>
+      <p className="text-slate-600">Takvimini bağlayan herkes için önümüzdeki 14 gün, her gün 10.00–19.00 arası kendiliğinden açılır. 12.00–13.00 öğle arasıdır, hiç açılmaz. Bu formu yalnız ek saat için kullanın.</p>
       <fieldset><legend className="font-medium">Kimler için</legend>
         {!joined.length && <p className="mt-1 text-slate-600">{hosts.length ? 'Eklediğiniz kişi takvimini bağlayınca burada görünür.' : 'Önce görüşmeyi yapacak kişiyi ekleyin.'}</p>}
         {joined.map(host => <label key={host.id} className="flex min-h-9 items-center gap-2">

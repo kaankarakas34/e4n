@@ -45,6 +45,7 @@ await once(provider, 'listening');
 const fake = 'http://127.0.0.1:' + provider.address().port;
 const secret = 'intro-contract-fixture-only';
 Object.assign(process.env, {
+  INTRO_HOURS: 'off',
   NODE_ENV: 'test', VERCEL: '1', JWT_SECRET: secret, KABUMI_WEBHOOK_SECRET: '', E4N_INTRO_APPOINTMENTS: '', SMTP_HOST: '127.0.0.1', SMTP_PORT: '1',
   MEMBERSHIP_OFFER_CHECKOUT: 'paused', MEMBERSHIP_OFFER_VISITS_FROM: new Date(Date.now() - 3600000).toISOString(), PUBLIC_SITE_URL: 'https://example.invalid',
   META_APP_SECRET: secret, META_VERIFY_TOKEN: secret, META_PAGE_ACCESS_TOKEN: 'fixture', META_GRAPH_URL: fake + '/graph',

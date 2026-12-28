@@ -9,7 +9,7 @@ import { IntroCalendarAdmin } from '../components/crm/IntroCalendarAdmin';
 import { LeadDrawer } from '../components/crm/LeadDrawer';
 import { TodayList } from '../components/crm/TodayList';
 import { WelcomeSend } from '../components/crm/WelcomeSend';
-import { todayKind } from '../components/crm/today';
+import { plannedMeetings, todayKind } from '../components/crm/today';
 import { baseStages, cityOf, closedStages, dateTime, field, seatText, search, sourceLabel, whatsappLabels, whatsappTone, type Stage } from '../components/crm/crmShared';
 import { Button } from '../shared/Button';
 
@@ -70,6 +70,7 @@ export function AdminCRM() {
   const owned = useMemo(() => leads.filter(lead => !owner || (owner === 'none' ? !lead.owner_id : lead.owner_id === owner)), [leads, owner]);
   const current = useMemo(() => owned.filter(lead => !lead.legacy), [owned]);
   const waiting = useMemo(() => current.filter(lead => todayKind(lead)).length, [current]);
+  const planned = useMemo(() => plannedMeetings(current).length, [current]);
   const shown = useMemo(() => {
     const wanted = search(term).trim();
     const digits = wanted.replace(/\D/g, '');
@@ -110,12 +111,11 @@ export function AdminCRM() {
       </header>
 
       <nav className="mt-5 flex flex-wrap gap-1" aria-label="CRM bölümleri">
-        {([['today', 'Bugün' + (waiting ? ' (' + waiting + ')' : '')], ['leads', 'Adaylar'], ['calendar', 'Görüşme takvimi'], ['report', 'Rapor'], ['import', 'Excel’den ekle']] as [View, string][]).map(([id, label]) =>
+        {([['today', 'Bugün' + (waiting ? ' (' + waiting + ')' : '')], ['leads', 'Adaylar'], ['calendar', 'Görüşme takvimi' + (planned ? ' (' + planned + ')' : '')], ['report', 'Rapor'], ['import', 'Excel’den ekle']] as [View, string][]).map(([id, label]) =>
           <button key={id} type="button" aria-current={view === id ? 'page' : undefined} className={tab(view === id)} onClick={() => setView(id)}>{label}</button>)}
       </nav>
 
-      {data && (!data.meta || !data.kapso) && <p className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
-        {[!data.meta && 'Meta', !data.kapso && 'Kapso'].filter(Boolean).join(' ve ')} bağlantısı henüz tanımlı değil. {!data.meta ? 'Reklam başvuruları kendiliğinden gelmez.' : 'Otomatik mesaj gönderilmez.'}</p>}
+      {data && !data.kapso && <p className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">Kapso bağlantısı henüz tanımlı değil. Otomatik mesaj gönderilmez.</p>}
       {data?.kapso && !data.reminders && <p className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">Hatırlatma mesajlarının şablonları henüz tanımlı değil. Hatırlatmalar gönderilmez.</p>}
       {data && data.missingMeta.count > 0 && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-300 bg-red-50 p-3 text-sm">
         <p><strong>{data.missingMeta.count} Meta başvurusu alınamadı.</strong> {data.missingMeta.error}</p>

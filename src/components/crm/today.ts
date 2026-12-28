@@ -4,7 +4,6 @@ import { closedStages } from './crmShared';
 export type TodayKind = 'reply' | 'result' | 'today' | 'failed' | 'noShow' | 'silent' | 'city';
 export const todayGroups: { id: TodayKind; title: string; hint: string }[] = [
   { id: 'reply', title: 'Cevap bekliyor', hint: 'WhatsApp’tan yazdılar, henüz yanıtlanmadı.' },
-  { id: 'today', title: 'Bugünkü görüşmeler', hint: 'Saati gelince Meet’e buradan geçin.' },
   { id: 'result', title: 'Görüşme sonucu girilmedi', hint: 'Görüşme saati geçti.' },
   { id: 'failed', title: 'Mesaj ulaşmadı', hint: 'Telefonla arayın veya mesajı yeniden gönderin.' },
   { id: 'noShow', title: 'Görüşmeye katılmadı', hint: 'Yeni bir saat önerin.' },
@@ -12,6 +11,11 @@ export const todayGroups: { id: TodayKind; title: string; hint: string }[] = [
   { id: 'city', title: 'Şehri kontrol et', hint: 'Hizmet alanında olup olmadığına karar verin.' },
 ];
 const istanbulDay = (value: string | number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date(value));
+
+/** Planlanan görüşmeler saat sırasıyla; aday cevap beklese de burada durur. */
+export const plannedMeetings = (leads: CrmLead[], now = Date.now()) => leads
+  .filter(lead => lead.booking_state === 'confirmed' && lead.booking_at && Date.parse(lead.booking_ends_at ?? '') > now)
+  .sort((a, b) => Date.parse(a.booking_at!) - Date.parse(b.booking_at!));
 
 /** Adayın bugün neden ilgilenilmesi gerektiğini söyler; gerekmiyorsa null. */
 export function todayKind(lead: CrmLead, now = Date.now()): TodayKind | null {

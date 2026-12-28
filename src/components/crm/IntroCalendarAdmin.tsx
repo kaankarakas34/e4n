@@ -62,7 +62,7 @@ export function IntroCalendarAdmin({ onOpenLead, onChanged }: { onOpenLead: (id:
       <div>
         <button type="button" className="font-semibold underline" onClick={() => slot.visitorId && onOpenLead(slot.visitorId)}>{slot.visitorName}</button>
         <p className="text-slate-600">{dayLabel.format(new Date(slot.startsAt))} {clock.format(new Date(slot.startsAt))} · {slot.host}</p>
-        {slot.emailState === 'FAILED' && <p className="font-medium text-red-700">Onay e-postası gönderilemedi. Adayı arayın.</p>}
+        {slot.emailState === 'FAILED' && <p className="text-slate-600">Onay maili gitmedi. Aday Meet linkini görüşme sayfasında görüyor.</p>}
       </div>
       <div className="flex flex-wrap gap-2">
         {Date.parse(slot.startsAt) <= Date.now() ? <>
@@ -70,7 +70,7 @@ export function IntroCalendarAdmin({ onOpenLead, onChanged }: { onOpenLead: (id:
           <Button size="sm" variant="outline" disabled={busy} onClick={() => act(() => crmApi.result(slot.bookingId!, 'no_show'))}>Katılmadı</Button>
         </> : <>
           {slot.meetUrl && <a className="inline-flex h-9 items-center rounded-md bg-slate-900 px-3 font-medium text-white" href={slot.meetUrl} target="_blank" rel="noreferrer">Meet’i aç</a>}
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => { if (confirm(slot.visitorName + ' ile görüşme iptal edilsin ve adaya e-posta gönderilsin mi?')) void act(() => crmApi.result(slot.bookingId!, 'cancelled')); }}>İptal et</Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => { if (confirm(slot.visitorName + ' ile görüşme iptal edilsin mi? Site mail gönderemiyorsa adaya haber gitmez; WhatsApp’tan yazın.')) void act(() => crmApi.result(slot.bookingId!, 'cancelled')); }}>İptal et</Button>
         </>}
       </div>
     </li>)}

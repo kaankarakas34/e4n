@@ -64,6 +64,7 @@ export function IntroCalendar({ token, onChange, onLoad }: { token: string; onCh
     <p className="text-sm font-medium text-e4n-muted">Görüşmeniz planlandı</p>
     <p className="mt-1 text-2xl font-bold tracking-tight">{full.format(new Date(booked.startsAt))}</p>
     <p className="mt-1 text-e4n-muted">{booked.host} ile · İstanbul saati</p>
+    {!booked.meetUrl && <p className="mt-4">Google Meet linkiniz hazırlanıyor. Bu sayfayı birazdan yenileyin; link burada görünecek.</p>}
     {booked.meetUrl && <p className="mt-4">Görüşme saatinde buradan katılın:{' '}
       <a className="break-all font-semibold underline decoration-e4n-red decoration-2 underline-offset-4" href={booked.meetUrl} target="_blank" rel="noreferrer">{booked.meetUrl}</a></p>}
     <p className="mt-2 text-sm text-e4n-muted">{booked.emailSent

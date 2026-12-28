@@ -30,31 +30,31 @@ export function CalendarConnectPage() {
   const button = 'flex min-h-12 w-full items-center justify-center rounded-md bg-white px-4 font-semibold text-slate-900 hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-e4n-red';
   const input = 'mt-2 block min-h-11 w-full rounded-md border border-e4n-border bg-white px-3 font-normal text-slate-900';
   // Önce takvim bağlanır, sonra bilgiler yazılır.
-  const done = page?.provider && page.meetUrl;
-  const form = !page || done ? null : own ?? (page.provider ? { name: page.name, phone: page.phone, meetUrl: '' } : null);
+  const done = page?.provider && page.name && (page.provider === 'google' || page.meetUrl);
+  const form = !page || done ? null : own ?? (page.provider ? { name: page.name, phone: page.phone, meetUrl: page.meetUrl } : null);
   const oauth = page?.google || page?.outlook;
   return <div className="min-h-screen bg-e4n-black text-e4n-white">
     <main className="mx-auto max-w-xl px-4 py-8 sm:py-12">
       <Logo variant="icon" className="justify-start" />
       <h1 className="mt-8 font-display text-3xl font-black tracking-tight sm:text-4xl">{done ? 'Takviminiz bağlı' : form ? 'Bilgilerinizi yazın' : 'Takviminizi bağlayın'}</h1>
       {error && <p role="alert" className="mt-4 font-semibold text-red-400">{error}</p>}
-      {!page ? !error && <p className="mt-4 text-e4n-muted">Yükleniyor…</p> : page.provider && page.meetUrl ? <>
-        <p className="mt-4 text-e4n-muted">{page.name}, {names[page.provider]} bağlandı. Dolu olduğunuz saatlere E4N görüşmesi verilmeyecek. Bu sayfayı kapatabilirsiniz.</p>
+      {!page ? !error && <p className="mt-4 text-e4n-muted">Yükleniyor…</p> : done && page.provider ? <>
+        <p className="mt-4 text-e4n-muted">{page.name}, {names[page.provider]} bağlandı. Dolu olduğunuz saatlere E4N görüşmesi verilmeyecek.{page.provider === 'google' && ' Her görüşme, kendi Google Meet linkiyle “E4N Görüşmeleri” takviminize eklenecek.'} Bu sayfayı kapatabilirsiniz.</p>
         <Button className="mt-6" variant="quiet" disabled={busy} onClick={() => { if (confirm('Takvim bağlantısı kaldırılsın mı? Yeniden bağlayana kadar size görüşme verilmez.')) void act(() => calendarApi.disconnect(token)); }}>Bağlantıyı kaldır</Button>
       </> : form ? <form className="mt-4 space-y-4" onSubmit={event => { event.preventDefault(); void act(() => calendarApi.details(token, form)); }}>
-        <p className="text-e4n-muted">{page.provider ? names[page.provider] + ' bağlandı. Son adım: bilgilerinizi yazın, görüşme saatleriniz açılsın.' : 'Bilgilerinizi düzeltip kaydedin.'}</p>
+        <p className="text-e4n-muted">{page.provider ? names[page.provider] + ' bağlandı. Son adım: adınızı ve WhatsApp numaranızı yazın, görüşme saatleriniz açılsın.' + (page.provider === 'google' ? ' Her görüşmenin Google Meet linki kendiliğinden oluşur.' : '') : 'Bilgilerinizi düzeltip kaydedin.'}</p>
         <label className="block font-semibold">Ad soyad
           <input required maxLength={120} autoComplete="name" className={input} value={form.name} onChange={event => setOwn({ ...form, name: event.target.value })} /></label>
         <label className="block font-semibold">WhatsApp numarası
           <input required type="tel" autoComplete="tel" placeholder="05xx xxx xx xx" className={input} value={form.phone} onChange={event => setOwn({ ...form, phone: event.target.value })} />
           <span className="mt-1 block text-sm font-normal text-e4n-muted">Görüşme bilgisi ve hatırlatma bu numaraya gelir.</span></label>
-        <label className="block font-semibold">Size ait Google Meet linki
+        {page.provider && page.provider !== 'google' && <label className="block font-semibold">Size ait Google Meet linki
           <input required type="url" placeholder="https://meet.google.com/abc-defg-hij" className={input} value={form.meetUrl} onChange={event => setOwn({ ...form, meetUrl: event.target.value })} />
-          <span className="mt-1 block text-sm font-normal text-e4n-muted">meet.google.com → Yeni toplantı → Daha sonrası için toplantı oluştur. Başkasıyla aynı linki kullanmayın.</span></label>
+          <span className="mt-1 block text-sm font-normal text-e4n-muted">meet.google.com → Yeni toplantı → Daha sonrası için toplantı oluştur. Başkasıyla aynı linki kullanmayın.</span></label>}
         <Button type="submit" variant="brand" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</Button>
       </form> : <>
         <p className="mt-4 text-e4n-muted">E4N tanışma görüşmelerini yapacak kişiler arasına eklendiniz. Takviminizi bağladığınızda dolu olduğunuz saatlere E4N görüşmesi verilmez. Yalnız dolu ve boş saatleriniz kullanılır; etkinliklerinizin adı ve içeriği saklanmaz.</p>
-        {page.meetUrl && <button type="button" className="mt-2 min-h-11 text-sm underline" onClick={() => setOwn({ name: page.name, phone: page.phone, meetUrl: page.meetUrl })}>Bilgilerimi düzelt</button>}
+        {page.name && <button type="button" className="mt-2 min-h-11 text-sm underline" onClick={() => setOwn({ name: page.name, phone: page.phone, meetUrl: page.meetUrl })}>Bilgilerimi düzelt</button>}
         {oauth && <div className="mt-6 space-y-3">
           {page.google && <a className={button} href={calendarApi.startUrl(token, 'google')}>Google Takvim ile bağla</a>}
           {page.outlook && <a className={button} href={calendarApi.startUrl(token, 'outlook')}>Outlook ile bağla</a>}

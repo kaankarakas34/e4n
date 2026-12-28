@@ -69,7 +69,7 @@ export function IntroCalendarAdmin({ onOpenLead, onChanged }: { onOpenLead: (id:
           <Button size="sm" disabled={busy} onClick={() => act(() => crmApi.result(slot.bookingId!, 'completed'))}>Görüşüldü</Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => act(() => crmApi.result(slot.bookingId!, 'no_show'))}>Katılmadı</Button>
         </> : <>
-          <a className="inline-flex h-9 items-center rounded-md bg-slate-900 px-3 font-medium text-white" href={slot.meetUrl} target="_blank" rel="noreferrer">Meet’i aç</a>
+          {slot.meetUrl && <a className="inline-flex h-9 items-center rounded-md bg-slate-900 px-3 font-medium text-white" href={slot.meetUrl} target="_blank" rel="noreferrer">Meet’i aç</a>}
           <Button size="sm" variant="outline" disabled={busy} onClick={() => { if (confirm(slot.visitorName + ' ile görüşme iptal edilsin ve adaya e-posta gönderilsin mi?')) void act(() => crmApi.result(slot.bookingId!, 'cancelled')); }}>İptal et</Button>
         </>}
       </div>

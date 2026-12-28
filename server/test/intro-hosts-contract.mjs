@@ -30,7 +30,8 @@ assert.equal(unseal(seal('deneme')), 'deneme'); assert.ok(!seal('deneme').includ
 
 const day = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
 const range = (from, to) => ({ start: `${day}T${from}:00Z`, end: `${day}T${to}:00Z` });
-let googleBusy = [], outlookBusy = [], googleMode = 'ok', linkBody = ics(), scope = 'https://www.googleapis.com/auth/calendar.freebusy';
+let googleBusy = [], outlookBusy = [], googleMode = 'ok', linkBody = ics(), scope = 'https://www.googleapis.com/auth/calendar.freebusy', meetMode = 'ok', calendars = 0;
+const events = new Map(), removedEvents = [];
 const sent = [];
 const provider = createServer(async (req, res) => {
   let raw = '';
@@ -39,6 +40,24 @@ const provider = createServer(async (req, res) => {
   if (path === '/kapso/PHONE/messages') { sent.push(JSON.parse(raw)); return json({ messages: [{ id: 'wamid.' + sent.length }] }); }
   if (path === '/oauth2.googleapis.com/token') return googleMode === 'revoked' ? json({ error: 'invalid_grant' }, 400) : json({ access_token: 'a', scope, ...(raw.includes('authorization_code') ? { refresh_token: 'google-refresh' } : {}) });
   if (path === '/www.googleapis.com/calendar/v3/freeBusy') return googleMode === 'down' ? json({}, 500) : json({ calendars: { primary: { busy: googleBusy } } });
+  // Google Takvim: E4N takvimi ve Meet linkli etkinlikler
+  const calendarsPath = '/www.googleapis.com/calendar/v3/calendars';
+  if (path === calendarsPath) return json({ id: 'e4n-' + ++calendars + '@group' });
+  if (path.startsWith(calendarsPath + '/')) {
+    const [calendar, , id] = path.slice(calendarsPath.length + 1).split('/').map(decodeURIComponent);
+    if (calendar !== 'e4n-' + calendars + '@group') return json({}, 404);
+    if (!path.includes('/events')) return json({ id: calendar });
+    if (meetMode === 'down') return json({}, 500);
+    if (req.method === 'DELETE') { removedEvents.push(id); res.statusCode = 204; return res.end(); }
+    if (req.method === 'GET') return json(events.get(id) ?? {}, events.has(id) ? 200 : 404);
+    const body = JSON.parse(raw);
+    assert.match(body.id, /^[a-v0-9]{5,}$/); assert.equal(body.conferenceData.createRequest.conferenceSolutionKey.type, 'hangoutsMeet'); assert.match(req.url, /conferenceDataVersion=1/);
+    if (events.has(body.id)) return json({}, 409);
+    const letters = 'abcdefghijklmnop';
+    events.set(body.id, { ...body, hangoutLink: 'https://meet.google.com/' + [...body.id.slice(0, 10)].map(char => letters[parseInt(char, 16)]).join('').replace(/^(...)(....)(...)$/, '$1-$2-$3') });
+    // İlk yanıtta link henüz hazır olmayabilir.
+    return json(body);
+  }
   if (path === '/login.microsoftonline.com/common/oauth2/v2.0/token') return json({ access_token: 'a', refresh_token: 'outlook-' + Math.random() });
   if (path === '/graph.microsoft.com/v1.0/me/calendarView') return json({ value: outlookBusy.map(item => ({ showAs: item.showAs ?? 'busy', isCancelled: false,
     start: { dateTime: item.start.slice(0, 19) + '.0000000', timeZone: 'UTC' }, end: { dateTime: item.end.slice(0, 19) + '.0000000', timeZone: 'UTC' } })) });
@@ -112,7 +131,7 @@ try {
   assert.equal((await call('POST', `/takvim-bagla/${mertToken}/link`, { url: 'https://calendar.google.com/gizli.ics' })).data.provider, 'link');
   assert.equal(await hostState(mert), 'INVITED');
   assert.equal((await call('POST', '/admin/intro/slots', hostSlots, admin)).status, 400);
-  for (const wrong of [{ name: '' }, { phone: '' }, { phone: '123' }, { meetUrl: 'https://example.invalid' }]) assert.equal((await call('POST', `/takvim-bagla/${mertToken}/details`, { ...person('Mert', 1, '05550000101'), ...wrong })).status, 400);
+  for (const wrong of [{ name: '' }, { phone: '' }, { phone: '123' }, { meetUrl: 'https://example.invalid' }, { meetUrl: '' }]) assert.equal((await call('POST', `/takvim-bagla/${mertToken}/details`, { ...person('Mert', 1, '05550000101'), ...wrong })).status, 400);
   assert.equal((await call('POST', `/takvim-bagla/${mertToken}/details`, person('Mert', 1, '0555 000 01 01'))).data.meetUrl, meet(1));
   assert.equal(await hostState(mert), 'CONNECTED');
   assert.equal((await call('POST', `/takvim-bagla/${mertToken}/disconnect`, {})).data.provider, null);
@@ -137,7 +156,14 @@ try {
   const back = () => call('GET', `/takvim-donus/google?code=c&state=${state}`, null, null, { cookie: jar });
   assert.match((await back()).headers.get('location'), /sonuc=izin$/); assert.equal(await hostState(mert), 'INVITED');
   scope = 'https://www.googleapis.com/auth/calendar.freebusy';
-  assert.match((await back()).headers.get('location'), /sonuc=tamam$/); assert.equal(await hostState(mert), 'CONNECTED');
+  assert.match((await back()).headers.get('location'), /sonuc=izin$/); assert.equal(calendars, 0);
+  scope += ' https://www.googleapis.com/auth/calendar.app.created';
+  assert.match((await back()).headers.get('location'), /sonuc=tamam$/); assert.equal(await hostState(mert), 'CONNECTED'); assert.equal(calendars, 1);
+  // Google ile bağlanan kişi Meet linki yazmaz; ad ve numara yeter
+  await pool.query("UPDATE intro_hosts SET name='',phone='',meet_url='' WHERE id=$1", [mert]); assert.equal(await hostState(mert), 'INVITED');
+  assert.equal((await call('POST', `/takvim-bagla/${mertToken}/details`, { name: 'Mert', phone: '05550000101', meetUrl: '' })).data.meetUrl, '');
+  assert.equal(await hostState(mert), 'CONNECTED');
+  assert.equal((await one("SELECT count(*)::int AS n FROM intro_slots WHERE host_id=$1 AND meet_url<>''", [mert])).n, 0);
   assert.equal((await call('POST', `/takvim-bagla/${mertToken}/details`, person('Mert', 1, '05550000109'))).status, 409);
   assert.ok(!(await one('SELECT calendar_secret FROM intro_hosts WHERE id=$1', [mert])).calendar_secret.includes('refresh'));
   assert.deepEqual(await times(ayse), ['10:00', '11:00']);
@@ -173,6 +199,9 @@ try {
   assert.deepEqual(race.map(item => item.status), [201, 201]);
   assert.deepEqual(race.map(item => item.data.booking.host).sort(), ['Mert', 'Sena']);
   assert.equal((await book(await lead('Deniz', '05550000004'), eleven)).status, 409);
+  const ofMert = race.find(item => item.data.booking.host === 'Mert').data.booking;
+  assert.match(ofMert.meetUrl, /^https:\/\/meet\.google\.com\/[a-p]{3}-[a-p]{4}-[a-p]{3}$/); assert.equal(events.size, 1);
+  assert.equal(race.find(item => item.data.booking.host === 'Sena').data.booking.meetUrl, meet(2));
 
   // Sayfa açıkken takvim dolarsa onay anında yakalanır
   googleBusy = [];
@@ -184,7 +213,18 @@ try {
   // Saat değişince eski kişiye iptal, yeni kişiye plan bilgisi gider
   const count = sent.length;
   const old = race[1].data.booking.host;
-  assert.equal((await book(ceren, free)).data.booking.host, 'Mert');
+  // Google link vermezse görüşme yine kurulur; link sayfa açılınca tamamlanır ve öncekilerden farklıdır
+  meetMode = 'down';
+  const late = (await book(ceren, free)).data.booking;
+  assert.equal(late.host, 'Mert'); assert.equal(late.meetUrl, null);
+  meetMode = 'ok';
+  // Kişi E4N takvimini sildiyse yenisi açılır
+  calendars++;
+  const opened1 = (await call('GET', '/gorusme/' + ceren.booking_token)).data.booking.meetUrl;
+  assert.ok(opened1); assert.notEqual(opened1, ofMert.meetUrl);
+  assert.equal((await call('GET', '/gorusme/' + ceren.booking_token)).data.booking.meetUrl, opened1);
+  assert.equal((await call('GET', '/admin/intro/calendar', null, admin)).data.slots.find(slot => slot.visitorId === ceren.id).meetUrl, opened1);
+  const cerenEvent = (await one("SELECT id FROM intro_bookings WHERE visitor_id=$1 AND state='confirmed'", [ceren.id])).id.replaceAll('-', '');
   assert.deepEqual(sent.slice(count).filter(item => item.template.name === 'sorumlu').map(item => item.template.components[0].parameters.slice(0, 2).map(value => value.text).join(' ')).sort(), ['Mert planlandı', old + ' iptal edildi'].sort());
 
   // Outlook ile bağlama ve boş işaretli etkinlik
@@ -208,11 +248,13 @@ try {
   await Promise.all([runCrmReminders(pool), runCrmReminders(pool)]);
   assert.deepEqual(sent.slice(before).map(item => [item.template.name, item.to]).sort(), [['hatirlatma', '905550000001'], ['sorumlu', '905550000102']]);
 
+  googleMode = 'ok';
   // Kaldırma: görüşmesi olan kalır; mail değişince eski bağlantı ölür
   assert.equal((await call('DELETE', '/admin/intro/hosts/' + sena, null, admin)).status, 409);
   assert.equal((await call('PUT', '/admin/intro/hosts/' + sena, { ...person('Sena', 2, '05550000102'), email: 'yeni@example.invalid' }, admin)).status, 200);
   assert.equal((await call('GET', '/takvim-bagla/' + senaToken)).status, 404);
   assert.equal((await call('POST', `/gorusme/${ceren.booking_token}/cancel`)).status, 200);
+  assert.ok(removedEvents.includes(cerenEvent));
   await pool.query("UPDATE intro_bookings SET state='cancelled' WHERE slot_id IN (SELECT id FROM intro_slots WHERE host_id=$1)", [mert]);
   assert.equal((await call('DELETE', '/admin/intro/hosts/' + mert, null, admin)).status, 200);
   assert.equal(await hostState(mert), undefined);

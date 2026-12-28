@@ -28,7 +28,8 @@ const providers = {
   google: {
     id: () => env().GOOGLE_CALENDAR_CLIENT_ID, secret: () => env().GOOGLE_CALENDAR_CLIENT_SECRET,
     authorize: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token',
-    scope: 'https://www.googleapis.com/auth/calendar.freebusy', extra: { access_type: 'offline', prompt: 'consent' },
+    // İkinci izin yalnız E4N'nin açtığı takvimi kapsar; kişinin kendi etkinliklerine erişim vermez.
+    scope: 'https://www.googleapis.com/auth/calendar.freebusy https://www.googleapis.com/auth/calendar.app.created', extra: { access_type: 'offline', prompt: 'consent' },
     async busy(access, from, to) {
       const response = await call('https://www.googleapis.com/calendar/v3/freeBusy', { method: 'POST',
         headers: { authorization: 'Bearer ' + access, 'content-type': 'application/json' },
@@ -78,7 +79,7 @@ async function tokens(name, fields) {
 /** Onay kodunu kalıcı anahtara çevirir. Takvim izni işaretlenmediyse hata verir. */
 export async function exchangeCode(name, code, redirect) {
   const data = await tokens(name, { grant_type: 'authorization_code', code, redirect_uri: redirect });
-  if (!data.refresh_token || (name === 'google' && !String(data.scope).split(' ').includes(providers.google.scope))) throw problem('SCOPE_MISSING');
+  if (!data.refresh_token || (name === 'google' && !providers.google.scope.split(' ').every(scope => String(data.scope).split(' ').includes(scope)))) throw problem('SCOPE_MISSING');
   return data.refresh_token;
 }
 
@@ -154,4 +155,48 @@ export async function readBusy(name, secret, from, to) {
   if (name === 'link') return { busy: busyFromIcs(await download(secret), from, to), secret };
   const data = await tokens(name, { grant_type: 'refresh_token', refresh_token: secret, ...(name === 'outlook' ? { scope: providers.outlook.scope } : {}) });
   return { busy: await providers[name].busy(data.access_token, from, to), secret: data.refresh_token ?? secret };
+}
+
+// Görüşmeler kişinin Google hesabında E4N'nin açtığı ayrı takvime yazılır; her görüşmenin Meet linki ayrıdır.
+async function googleCalendar(secret) {
+  const { access_token: access } = await tokens('google', { grant_type: 'refresh_token', refresh_token: secret });
+  return async (method, path, body) => {
+    const response = await call('https://www.googleapis.com/calendar/v3/calendars' + path, { method,
+      headers: { authorization: 'Bearer ' + access, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    return { status: response.status, ok: response.ok, data: await response.json().catch(() => null) };
+  };
+}
+const segment = value => '/' + encodeURIComponent(value);
+async function newCalendar(google) {
+  const { ok, status, data } = await google('POST', '', { summary: 'E4N Görüşmeleri', timeZone: 'Europe/Istanbul' });
+  if (!ok || !data?.id) throw problem('MEET_CALENDAR_' + status);
+  return data.id;
+}
+/** Kayıtlı E4N takvimi duruyorsa onu, yoksa yenisini döner. */
+export async function meetCalendar(secret, known) {
+  const google = await googleCalendar(secret);
+  return known && (await google('GET', segment(known))).ok ? known : newCalendar(google);
+}
+/** Aynı görüşme için yeniden çağrılırsa ikinci etkinlik açmaz, var olanın linkini döner. */
+export async function openMeet(secret, { calendar, id, title, start, end }) {
+  const google = await googleCalendar(secret), key = id.replaceAll('-', '');
+  const body = { id: key, summary: title, start: { dateTime: start.toISOString() }, end: { dateTime: end.toISOString() },
+    conferenceData: { createRequest: { requestId: key, conferenceSolutionKey: { type: 'hangoutsMeet' } } } };
+  const add = () => google('POST', segment(calendar) + '/events?conferenceDataVersion=1&sendUpdates=none', body);
+  calendar ||= await newCalendar(google);
+  let result = await add();
+  // Kişi E4N takvimini silmiş olabilir.
+  if (result.status === 404) { calendar = await newCalendar(google); result = await add(); }
+  if (!result.ok && result.status !== 409) throw problem('MEET_' + result.status);
+  // Google linki bazen birkaç yüz milisaniye sonra hazırlar.
+  for (let attempt = 0; !result.data?.hangoutLink && attempt < 4; attempt++) {
+    if (attempt) await new Promise(resolve => { setTimeout(resolve, 500); });
+    result = await google('GET', segment(calendar) + '/events' + segment(key));
+  }
+  if (!result.data?.hangoutLink) throw problem('MEET_PENDING');
+  return { calendar, url: result.data.hangoutLink };
+}
+export async function closeMeet(secret, { calendar, id }) {
+  const { ok, status } = await (await googleCalendar(secret))('DELETE', segment(calendar) + '/events' + segment(id.replaceAll('-', '')) + '?sendUpdates=none');
+  if (!ok && ![404, 410].includes(status)) throw problem('MEET_' + status);
 }

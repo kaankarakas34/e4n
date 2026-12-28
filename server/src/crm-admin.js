@@ -34,7 +34,7 @@ export function installCrmAdmin(app, { pool, authenticateToken }) {
           WHERE sent.visitor_id=v.id AND sent.kind='TEXT' AND sent.state<>'FAILED' AND sent.id>m.id) AS needs_reply
       FROM public_visitors v LEFT JOIN users i ON i.id=v.inviter_id LEFT JOIN users o ON o.id=v.owner_id
       LEFT JOIN LATERAL (SELECT id,body,created_at FROM crm_messages WHERE visitor_id=v.id AND direction='IN' ORDER BY id DESC LIMIT 1) m ON true
-      LEFT JOIN LATERAL (SELECT b.id,b.state,s.starts_at,s.ends_at,s.meet_url FROM intro_bookings b JOIN intro_slots s ON s.id=b.slot_id
+      LEFT JOIN LATERAL (SELECT b.id,b.state,s.starts_at,s.ends_at,nullif(coalesce(b.meet_url,s.meet_url),'') AS meet_url FROM intro_bookings b JOIN intro_slots s ON s.id=b.slot_id
         WHERE b.visitor_id=v.id AND b.state<>'cancelled' ORDER BY b.created_at DESC LIMIT 1) b ON true
       ORDER BY v.created_at DESC`);
     const { rows: [missing] } = await pool.query('SELECT count(*)::int AS count,max(last_error) AS error FROM meta_lead_events WHERE processed_at IS NULL');

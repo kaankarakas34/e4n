@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { authorizeUrl, calendarLink, exchangeCode, oauthReady, readBusy, seal, unseal } from './calendar-busy.js';
+import { authorizeUrl, calendarLink, closeMeet, exchangeCode, meetCalendar, oauthReady, openMeet, readBusy, seal, unseal } from './calendar-busy.js';
 import { isUuid } from './group-capacity.js';
 import { siteUrl, transaction, whatsappNumber } from './crm-store.js';
 import { validIntroMeetUrl } from './membership-intro-calendar.js';
@@ -15,8 +15,11 @@ const answer = (res, error) => {
   return res.status(503).json({ error: 'İşlem tamamlanamadı. Lütfen tekrar deneyin.' });
 };
 
+/** Google ile bağlananın Meet linki her görüşmede kendiliğinden açılır; ötekiler kendi linkini yazar. */
+export const hostComplete = `h.name<>'' AND (h.provider IS NOT DISTINCT FROM 'google' OR h.meet_url<>'')`;
+export const slotMeet = `CASE WHEN h.provider='google' THEN '' ELSE h.meet_url END`;
 /** Kişinin saatleri adaya ancak bilgileri yazılmış, takvimi bağlı, çalışır ve son bir günde okunmuşsa gösterilir. */
-export const hostReady = `h.removed_at IS NULL AND h.meet_url<>'' AND h.connected_at IS NOT NULL AND h.broken_at IS NULL AND h.busy_at>now()-interval '24 hours'`;
+export const hostReady = `h.removed_at IS NULL AND ${hostComplete} AND h.connected_at IS NOT NULL AND h.broken_at IS NULL AND h.busy_at>now()-interval '24 hours'`;
 export const hostFree = `NOT h.busy && tstzrange(s.starts_at,s.ends_at)`;
 const literal = busy => '{' + busy.map(([start, end]) => '[' + start.toISOString() + ',' + end.toISOString() + ')').join() + '}';
 const span = () => [new Date(), new Date(Date.now() + 61 * 86400000)];
@@ -38,9 +41,37 @@ export async function refreshHosts(pool, { ids = null, maxAge = 300 } = {}) {
   }));
 }
 
+const syncSlots = (db, id) => db.query(`UPDATE intro_slots s SET meet_url=${slotMeet} FROM intro_hosts h WHERE h.id=$1 AND s.host_id=h.id AND s.starts_at>now()
+  AND NOT EXISTS(SELECT 1 FROM intro_bookings b WHERE b.slot_id=s.id AND b.state<>'cancelled')`, [id]);
+
+const meetSql = `SELECT b.id,b.state,b.meet_url,v.name,s.starts_at,s.ends_at,h.id AS host_id,h.calendar_secret,h.meet_calendar
+  FROM intro_bookings b JOIN intro_slots s ON s.id=b.slot_id JOIN intro_hosts h ON h.id=s.host_id JOIN public_visitors v ON v.id=b.visitor_id
+  WHERE b.id=$1 AND h.provider='google' AND h.calendar_secret IS NOT NULL`;
+/** Planlanan görüşmeye özel Meet linkini açar. Google yanıt vermezse görüşme durur, link sonraki açılışta yeniden denenir. */
+export async function createMeet(pool, bookingId) {
+  try {
+    const { rows: [item] } = await pool.query(meetSql + " AND b.state='confirmed' AND b.meet_url IS NULL AND s.meet_url='' AND s.ends_at>now()", [bookingId]);
+    if (!item) return;
+    const { calendar, url } = await openMeet(unseal(item.calendar_secret), { calendar: item.meet_calendar, id: item.id,
+      title: 'E4N tanışma görüşmesi: ' + item.name, start: item.starts_at, end: item.ends_at });
+    if (!validIntroMeetUrl(url)) throw Object.assign(new Error('MEET_URL'), { code: 'MEET_URL' });
+    if (calendar !== item.meet_calendar) await pool.query('UPDATE intro_hosts SET meet_calendar=$2 WHERE id=$1', [item.host_id, calendar]);
+    await pool.query('UPDATE intro_bookings SET meet_url=$2 WHERE id=$1', [bookingId, url]);
+    // Link açılırken görüşme iptal edildiyse etkinlik takvimde kalmaz.
+    const { rows: [now] } = await pool.query('SELECT state FROM intro_bookings WHERE id=$1', [bookingId]);
+    if (now?.state === 'cancelled') await removeMeet(pool, bookingId);
+  } catch (error) { console.error('Meet link failed', error?.code ?? ''); }
+}
+export async function removeMeet(pool, bookingId) {
+  try {
+    const { rows: [item] } = await pool.query(meetSql + " AND b.meet_url IS NOT NULL AND h.meet_calendar IS NOT NULL", [bookingId]);
+    if (item) await closeMeet(unseal(item.calendar_secret), { calendar: item.meet_calendar, id: item.id });
+  } catch (error) { console.error('Meet event not removed', error?.code ?? ''); }
+}
+
 export async function listHosts(pool) {
   const { rows } = await pool.query(`SELECT h.id,h.name,h.email,h.phone,h.meet_url AS "meetUrl",h.provider,h.busy_at AS "readAt",
-      CASE WHEN h.connected_at IS NULL OR h.meet_url='' THEN 'INVITED' WHEN h.broken_at IS NOT NULL OR h.busy_at<now()-interval '24 hours' THEN 'BROKEN' ELSE 'CONNECTED' END AS state
+      CASE WHEN h.connected_at IS NULL OR NOT (${hostComplete}) THEN 'INVITED' WHEN h.broken_at IS NOT NULL OR h.busy_at<now()-interval '24 hours' THEN 'BROKEN' ELSE 'CONNECTED' END AS state
     FROM intro_hosts h WHERE h.removed_at IS NULL ORDER BY coalesce(nullif(h.name,''),h.email),h.id`);
   return rows;
 }
@@ -51,12 +82,13 @@ export function installIntroHosts(app, { pool, authenticateToken, limiter }) {
     if (email.length > 255 || !emailShape.test(email)) throw fail(400, 'EMAIL_INVALID', 'Geçerli bir e-posta yazın.');
     return email;
   };
-  const details = body => {
+  const details = (body, provider) => {
     const clean = value => typeof value === 'string' ? value.trim() : '';
     const host = { name: clean(body?.name), phone: clean(body?.phone), meetUrl: clean(body?.meetUrl) };
     if (!host.name || host.name.length > 120 || /[\r\n]/.test(host.name)) throw fail(400, 'NAME_INVALID', 'Ad soyad yazın.');
     if (host.phone && !whatsappNumber(host.phone)) throw fail(400, 'PHONE_INVALID', 'WhatsApp numarasını 05xx xxx xx xx biçiminde yazın.');
-    if (!validIntroMeetUrl(host.meetUrl)) throw fail(400, 'MEET_INVALID', 'Google Meet linkini https://meet.google.com/abc-defg-hij biçiminde girin.');
+    if (provider === 'google') host.meetUrl = '';
+    else if ((provider || host.meetUrl) && !validIntroMeetUrl(host.meetUrl)) throw fail(400, 'MEET_INVALID', 'Google Meet linkini https://meet.google.com/abc-defg-hij biçiminde girin.');
     return host;
   };
   /** Mail gönderilmez; yönetici bağlantıyı kendisi iletir. Yeni bağlantı eskisini geçersiz kılar. */
@@ -82,15 +114,14 @@ export function installIntroHosts(app, { pool, authenticateToken, limiter }) {
   app.put('/api/admin/intro/hosts/:id', authenticateToken, admin(async req => {
     const email = emailOf(req.body);
     await transaction(pool, async db => {
-      const { rows: [old] } = await db.query('SELECT email,meet_url FROM intro_hosts WHERE id=$1 AND removed_at IS NULL FOR UPDATE', [req.params.id]);
+      const { rows: [old] } = await db.query('SELECT name,email,provider FROM intro_hosts WHERE id=$1 AND removed_at IS NULL FOR UPDATE', [req.params.id]);
       if (!old) throw fail(404, 'NOT_FOUND', 'Kişi bulunamadı.');
       // Kişi bilgilerini henüz yazmadıysa yalnız mail düzeltilir.
-      const host = !old.meet_url && !req.body?.name && !req.body?.phone && !req.body?.meetUrl ? { name: '', phone: '', meetUrl: '' } : details(req.body);
+      const host = !old.name && !req.body?.name && !req.body?.phone && !req.body?.meetUrl ? { name: '', phone: '', meetUrl: '' } : details(req.body, old.provider);
       // Mail değişirse eski adrese gitmiş bağlantı geçersiz olur.
       await db.query(`UPDATE intro_hosts SET name=$2,email=$3,phone=$4,meet_url=$5,invite_hash=CASE WHEN $6 THEN NULL ELSE invite_hash END WHERE id=$1`,
         [req.params.id, host.name, email, host.phone, host.meetUrl, old.email !== email]);
-      await db.query(`UPDATE intro_slots s SET meet_url=$2 WHERE host_id=$1 AND starts_at>now()
-        AND NOT EXISTS(SELECT 1 FROM intro_bookings b WHERE b.slot_id=s.id AND b.state<>'cancelled')`, [req.params.id, host.meetUrl]);
+      await syncSlots(db, req.params.id);
     });
     return { success: true };
   }));
@@ -111,7 +142,7 @@ export function installIntroHosts(app, { pool, authenticateToken, limiter }) {
 
   // Kişinin kendisine iletilen bağlantıyla açtığı sayfa; oturum gerekmez.
   const invited = async token => {
-    const { rows: [host] } = tokenShape.test(token ?? '') ? await pool.query(`SELECT id,name,email,phone,meet_url,provider,broken_at FROM intro_hosts
+    const { rows: [host] } = tokenShape.test(token ?? '') ? await pool.query(`SELECT id,name,email,phone,meet_url,meet_calendar,provider,broken_at FROM intro_hosts
       WHERE invite_hash=$1 AND invite_expires_at>now() AND removed_at IS NULL`, [hash(token)]) : { rows: [] };
     if (!host) throw fail(404, 'NOT_FOUND', 'Bu bağlantı geçerli değil veya süresi dolmuş. E4N ekibinden yeni bağlantı isteyin.');
     return host;
@@ -119,8 +150,10 @@ export function installIntroHosts(app, { pool, authenticateToken, limiter }) {
   const page = host => ({ name: host.name, phone: host.phone, meetUrl: host.meet_url, provider: host.broken_at ? null : host.provider, google: oauthReady('google'), outlook: oauthReady('outlook') });
   async function connect(host, provider, secret) {
     const result = await readBusy(provider, secret, ...span());
-    await pool.query(`UPDATE intro_hosts SET provider=$2,calendar_secret=$3,connected_at=now(),broken_at=NULL,busy=$4::tstzmultirange,busy_at=now(),checked_at=now()
-      WHERE id=$1 AND removed_at IS NULL`, [host.id, provider, seal(result.secret), literal(result.busy)]);
+    const calendar = provider === 'google' ? await meetCalendar(result.secret, host.meet_calendar) : null;
+    await pool.query(`UPDATE intro_hosts SET provider=$2,calendar_secret=$3,connected_at=now(),broken_at=NULL,busy=$4::tstzmultirange,busy_at=now(),checked_at=now(),meet_calendar=coalesce($5,meet_calendar)
+      WHERE id=$1 AND removed_at IS NULL`, [host.id, provider, seal(result.secret), literal(result.busy), calendar]);
+    await syncSlots(pool, host.id);
   }
   const open = run => async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
@@ -129,12 +162,13 @@ export function installIntroHosts(app, { pool, authenticateToken, limiter }) {
 
   app.get('/api/takvim-bagla/:token', limiter, open(async (req, res) => res.json(page(await invited(req.params.token)))));
   app.post('/api/takvim-bagla/:token/details', limiter, open(async (req, res) => {
-    const host = await invited(req.params.token), own = details(req.body);
+    const host = await invited(req.params.token), own = details(req.body, host.provider);
     if (!own.phone) throw fail(400, 'PHONE_INVALID', 'WhatsApp numaranızı yazın.');
     // Kişi önce takvimini bağlar, sonra bilgilerini yazar. İkisi de tamamsa bilgileri yönetici düzeltir; açılmış saatler Meet linkini taşır.
-    const { rowCount } = await pool.query('UPDATE intro_hosts SET name=$2,phone=$3,meet_url=$4 WHERE id=$1 AND removed_at IS NULL AND (connected_at IS NULL OR meet_url=\'\')',
+    const { rowCount } = await pool.query('UPDATE intro_hosts h SET name=$2,phone=$3,meet_url=$4 WHERE id=$1 AND removed_at IS NULL AND (connected_at IS NULL OR NOT (' + hostComplete + '))',
       [host.id, own.name, own.phone, own.meetUrl]);
     if (!rowCount) throw fail(409, 'ALREADY_CONNECTED', 'Takviminiz bağlı. Bilgi değişikliği için E4N ekibine yazın.');
+    await syncSlots(pool, host.id);
     return res.json(page(await invited(req.params.token)));
   }));
   app.post('/api/takvim-bagla/:token/link', limiter, open(async (req, res) => {

@@ -69,6 +69,7 @@ const kabumiBookingsSql = readFileSync(path.join(serverDir, 'migrations/0052_kab
 const memberFormsSql = readFileSync(path.join(serverDir, 'migrations/0054_member_forms.sql'), 'utf8');
 const degreeGrantsSql = readFileSync(path.join(serverDir, 'migrations/0055_membership_degree_grants.sql'), 'utf8');
 const introHostsSql = readFileSync(path.join(serverDir, 'migrations/0057_intro_hosts.sql'), 'utf8');
+const introBookingMeetSql = readFileSync(path.join(serverDir, 'migrations/0058_intro_booking_meet.sql'), 'utf8');
 const introCalendarSql = readFileSync(path.join(serverDir, 'migrations/0056_intro_calendar_and_crm.sql'), 'utf8');
 const membershipHeadlessLmsCourseSql=readFileSync(path.join(serverDir,'migrations/0041_membership_headless_lms_course.sql'),'utf8');
 const membershipHeadlessLmsAssignmentsSql=readFileSync(path.join(serverDir,'migrations/0042_membership_headless_lms_assignments.sql'),'utf8');
@@ -137,6 +138,7 @@ const versions = [
   { version: '0055_membership_degree_grants', checkoutPilot: true, checksum: checksum(degreeGrantsSql), apply: client => client.query(degreeGrantsSql) },
   { version: '0056_intro_calendar_and_crm', checkoutPilot: true, checksum: checksum(introCalendarSql), apply: client => client.query(introCalendarSql) },
   { version: '0057_intro_hosts', checkoutPilot: true, checksum: checksum(introHostsSql), apply: client => client.query(introHostsSql) },
+  { version: '0058_intro_booking_meet', checkoutPilot: true, checksum: checksum(introBookingMeetSql), apply: client => client.query(introBookingMeetSql) },
 ];
 
 // Captured twice from init.sql without demo seeds on isolated PostgreSQL 17.11.

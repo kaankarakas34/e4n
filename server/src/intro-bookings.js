@@ -70,6 +70,10 @@ async function tellWhatsapp(pool, booking, time, cancelled, onlyHost) {
 }
 
 /** onlyHost: aday başka saate geçti; yalnız eski görüşmenin sahibi iptali öğrenir. */
+// Posta sunucusu yavaşsa randevu isteği onu beklerken zaman aşımına uğramasın; süre dolarsa mail gitmemiş sayılır.
+const mailLimit = 6000;
+const mail = (sendEmail, ...message) => Promise.race([sendEmail(...message).catch(() => null),
+  new Promise(resolve => { setTimeout(resolve, mailLimit, null).unref(); })]);
 async function notify(pool, sendEmail, bookingId, { cancelled = false, onlyHost = false } = {}) {
   const { rows: [booking] } = await pool.query(`SELECT b.id,s.starts_at AS "startsAt",s.ends_at AS "endsAt",coalesce(b.meet_url,s.meet_url) AS "meetUrl",
       host.name AS host,host.email AS "hostEmail",host.phone AS "hostPhone",v.id AS "visitorId",v.name,v.email,v.phone,v.booking_token AS token
@@ -81,6 +85,9 @@ async function notify(pool, sendEmail, bookingId, { cancelled = false, onlyHost 
   const files = [{ filename: 'e4n-gorusme.ics', content: calendarFile(booking, cancelled), contentType: 'text/calendar; charset=utf-8' }];
   const link = siteUrl() + '/gorusme/' + booking.token;
   const whatsapp = tellWhatsapp(pool, booking, time, cancelled, onlyHost).catch(() => console.error('Booking WhatsApp failed'));
+  const toHost = booking.hostEmail ? mail(sendEmail, booking.hostEmail, (cancelled ? 'Görüşme iptal: ' : 'Yeni görüşme: ') + String(booking.name).replace(/[\r\n]/g, ' '),
+    '<p>' + escapeHtml(booking.name) + ' · ' + escapeHtml(booking.phone) + ' · ' + escapeHtml(booking.email) + '</p><p>' + time + '</p>'
+      + (booking.meetUrl && !cancelled ? '<p><a href="' + escapeHtml(booking.meetUrl) + '">Google Meet görüşmesini aç</a></p>' : ''), files) : null;
   let state = 'NO_EMAIL';
   if (booking.email && !onlyHost) {
     const html = '<p>Merhaba ' + escapeHtml(booking.name) + ',</p>' + (cancelled
@@ -88,14 +95,11 @@ async function notify(pool, sendEmail, bookingId, { cancelled = false, onlyHost 
       : '<p>E4N tanışma görüşmeniz planlandı.</p><p><strong>' + time + '</strong><br>Görüşeceğiniz kişi: ' + escapeHtml(booking.host)
         + '</p><p>' + (booking.meetUrl ? '<a href="' + escapeHtml(booking.meetUrl) + '">Google Meet görüşmesine katıl</a>'
           : 'Google Meet linkinizi <a href="' + link + '">görüşme sayfanızda</a> bulacaksınız.') + '</p><p><a href="' + link + '">Saati değiştir veya iptal et</a></p>');
-    const result = await sendEmail(booking.email, cancelled ? 'E4N tanışma görüşmeniz iptal edildi' : 'E4N tanışma görüşmeniz', html, files).catch(() => null);
+    const result = await mail(sendEmail, booking.email, cancelled ? 'E4N tanışma görüşmeniz iptal edildi' : 'E4N tanışma görüşmeniz', html, files);
     state = result?.success ? 'SENT' : 'FAILED';
   }
   if (!onlyHost) await pool.query('UPDATE intro_bookings SET email_state=$2 WHERE id=$1', [bookingId, state]);
-  if (booking.hostEmail) await sendEmail(booking.hostEmail, (cancelled ? 'Görüşme iptal: ' : 'Yeni görüşme: ') + String(booking.name).replace(/[\r\n]/g, ' '),
-    '<p>' + escapeHtml(booking.name) + ' · ' + escapeHtml(booking.phone) + ' · ' + escapeHtml(booking.email) + '</p><p>' + time + '</p>'
-      + (booking.meetUrl && !cancelled ? '<p><a href="' + escapeHtml(booking.meetUrl) + '">Google Meet görüşmesini aç</a></p>' : ''), files).catch(() => null);
-  await Promise.all([whatsapp, removed]);
+  await Promise.all([whatsapp, removed, toHost]);
 }
 
 export function installIntroBookings(app, { pool, authenticateToken, sendEmail, limiter }) {

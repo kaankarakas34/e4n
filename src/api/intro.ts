@@ -24,9 +24,15 @@ export type ImportRow = { name: string; email: string; phone: string; profession
 export type ImportResult = { added: number; old: number; reapplied: number; duplicates: number };
 export type AdminSlot = {
   id: string; startsAt: string; endsAt: string; meetUrl: string; hostId: string; host: string;
-  bookingId: string | null; state: string | null; emailState: string | null; visitorId: string | null; visitorName: string | null; visitorPhone: string | null;
+  bookingId: string | null; state: string | null; emailState: string | null; visitorId: string | null; visitorName: string | null; visitorPhone: string | null; hidden: boolean;
 };
-export type AdminCalendar = { slots: AdminSlot[]; hosts: { id: string; name: string }[]; lastMeetUrl: string };
+export type IntroHost = {
+  id: string; name: string; email: string; phone: string; meetUrl: string; provider: 'google' | 'outlook' | 'link' | null;
+  readAt: string | null; state: 'INVITED' | 'CONNECTED' | 'BROKEN'; inviteState: 'PENDING' | 'SENT' | 'FAILED';
+};
+type HostDetails = Pick<IntroHost, 'name' | 'email' | 'phone' | 'meetUrl'>;
+export type AdminCalendar = { slots: AdminSlot[]; hosts: IntroHost[] };
+export type CalendarPage = { name: string; phone: string; meetUrl: string; provider: IntroHost['provider']; google: boolean; outlook: boolean };
 
 export function readError(error: unknown) {
   try {
@@ -47,6 +53,16 @@ export const introApi = {
   myLink: (): Promise<{ token: string }> => send('POST', '/me/intro-link'),
 };
 
+const connect = (token: string) => '/takvim-bagla/' + encodeURIComponent(token);
+export const calendarApi = {
+  page: (token: string): Promise<CalendarPage> => request(connect(token)),
+  details: (token: string, body: Pick<IntroHost, 'name' | 'phone' | 'meetUrl'>): Promise<CalendarPage> => send('POST', connect(token) + '/details', body),
+  link: (token: string, url: string): Promise<CalendarPage> => send('POST', connect(token) + '/link', { url }),
+  disconnect: (token: string): Promise<CalendarPage> => send('POST', connect(token) + '/disconnect'),
+  startUrl: (token: string, provider: 'google' | 'outlook') => '/api' + connect(token) + '/' + provider,
+};
+
+const host = (id: string) => '/admin/intro/hosts/' + encodeURIComponent(id);
 export const crmApi = {
   leads: (): Promise<CrmData> => request('/admin/crm/leads'),
   events: (id: string): Promise<CrmEvent[]> => request(lead(id) + '/events'),
@@ -65,7 +81,11 @@ export const crmApi = {
   importLeads: (source: string, rows: ImportRow[]): Promise<ImportResult> => send('POST', '/admin/crm/import', { source, rows }),
   retryMeta: (): Promise<{ saved: number; failed: number }> => send('POST', '/admin/crm/meta/retry'),
   calendar: (): Promise<AdminCalendar> => request('/admin/intro/calendar'),
-  openSlots: (plan: { hostId: string; days: string[]; from: string; to: string; minutes: number; meetUrl: string }): Promise<{ created: number; skipped: number }> => send('POST', '/admin/intro/slots', plan),
+  addHost: (body: { email: string }): Promise<{ id: string; inviteState: string }> => send('POST', '/admin/intro/hosts', body),
+  editHost: (id: string, body: HostDetails): Promise<{ success: boolean }> => send('PUT', host(id), body),
+  inviteHost: (id: string): Promise<{ inviteState: string }> => send('POST', host(id) + '/invite'),
+  removeHost: (id: string) => request(host(id), { method: 'DELETE' }),
+  openSlots: (plan: { hostIds: string[]; days: string[]; from: string; to: string; minutes: number }): Promise<{ created: number; skipped: number }> => send('POST', '/admin/intro/slots', plan),
   closeSlot: (id: string) => request('/admin/intro/slots/' + encodeURIComponent(id), { method: 'DELETE' }),
   result: (id: string, state: 'completed' | 'no_show' | 'cancelled') => send('PUT', '/admin/intro/bookings/' + encodeURIComponent(id), { state }),
 };

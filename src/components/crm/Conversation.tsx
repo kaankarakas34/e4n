@@ -3,7 +3,7 @@ import { crmApi, readError, type CrmMessage } from '../../api/intro';
 import { Button } from '../../shared/Button';
 import { dateTime, field, whatsappLabels, whatsappLink, whatsappTone } from './crmShared';
 
-const kinds: Record<string, string> = { WELCOME: 'Otomatik tanıtım', NUDGE: 'Otomatik hatırlatma', MEETING: 'Otomatik hatırlatma' };
+const kinds: Record<string, string> = { WELCOME: 'Otomatik tanıtım', NUDGE: 'Otomatik hatırlatma', MEETING: 'Otomatik hatırlatma', BOOKED: 'Otomatik görüşme onayı', HOST: 'Görüşmeyi yapacak kişiye' };
 
 export function Conversation({ leadId, phone, version, onSent }: { leadId: string; phone?: string | null; version: number; onSent: () => Promise<void> }) {
   const [chat, setChat] = useState<{ messages: CrmMessage[]; replyUntil: string | null } | null>(null);

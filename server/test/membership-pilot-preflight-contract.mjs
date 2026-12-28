@@ -57,7 +57,7 @@ try {
   assert.equal((await applyVersionedSchema({ dbPool: pool })).totalVersions, 28);
   assert.ok(check('sales', 2).readiness.blockers.includes('PILOT_TABLES_MISSING'));
   process.env.MEMBERSHIP_OFFER_CHECKOUT = 'true';
-  assert.equal((await applyVersionedSchema({ dbPool: pool })).totalVersions, 55);
+  assert.equal((await applyVersionedSchema({ dbPool: pool })).totalVersions, 56);
 
   const missing = check('paused', 2);
   assert.deepEqual(missing.missingDatabaseTables, []);

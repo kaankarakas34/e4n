@@ -3,6 +3,7 @@ import { crmApi, readError, type AdminCalendar, type AdminSlot } from '../../api
 import { Button } from '../../shared/Button';
 import { KabumiBookings } from '../KabumiBookings';
 import { field } from './crmShared';
+import { IntroHosts } from './IntroHosts';
 
 const zone = 'Europe/Istanbul';
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date());
@@ -20,15 +21,13 @@ function daysBetween(first: string, last: string, picked: number[]) {
 
 export function IntroCalendarAdmin({ onOpenLead, onChanged }: { onOpenLead: (id: string) => void; onChanged: () => Promise<void> }) {
   const [data, setData] = useState<AdminCalendar | null>(null);
-  const [plan, setPlan] = useState({ hostId: '', first: today(), last: new Date(Date.now() + 13 * 86400000).toISOString().slice(0, 10), days: [1, 2, 3, 4, 5], from: '10:00', to: '17:00', minutes: 30, meetUrl: '' });
+  const [plan, setPlan] = useState({ hostIds: null as string[] | null, first: today(), last: new Date(Date.now() + 13 * 86400000).toISOString().slice(0, 10), days: [1, 2, 3, 4, 5], from: '10:00', to: '17:00', minutes: 30 });
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const next = await crmApi.calendar();
-      setData(next);
-      setPlan(old => ({ ...old, hostId: old.hostId || next.hosts[0]?.id || '', meetUrl: old.meetUrl || next.lastMeetUrl }));
+      setData(await crmApi.calendar());
     } catch (error) { setMessage(readError(error)); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -40,6 +39,11 @@ export function IntroCalendarAdmin({ onOpenLead, onChanged }: { onOpenLead: (id:
     catch (error) { setMessage(readError(error)); } finally { setBusy(false); }
   }
 
+  const hosts = data?.hosts ?? [];
+  // Seçim yapılmadıysa saat herkes için açılır.
+  // Kişi takvimini bağlayınca saat açılacaklar arasına girer.
+  const joined = hosts.filter(host => host.state !== 'INVITED');
+  const chosen = joined.filter(host => plan.hostIds === null || plan.hostIds.includes(host.id)).map(host => host.id);
   const days = daysBetween(plan.first, plan.last, plan.days);
   const booked = data?.slots.filter(slot => slot.bookingId) ?? [];
   const waiting = booked.filter(slot => slot.state === 'confirmed' && Date.parse(slot.startsAt) <= Date.now());
@@ -75,30 +79,35 @@ export function IntroCalendarAdmin({ onOpenLead, onChanged }: { onOpenLead: (id:
   const panel = 'rounded-lg border border-slate-200 bg-white p-5';
   return <div className="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
     <div className="space-y-6">
+      {data && <IntroHosts hosts={hosts} busy={busy} act={act} />}
       {waiting.length > 0 && <section className={panel + ' border-amber-300'}><h2 className="font-bold">Sonucu girilecek görüşmeler ({waiting.length})</h2>{list(waiting)}</section>}
       <section className={panel}><h2 className="font-bold">Yaklaşan görüşmeler ({upcoming.length})</h2>
         {upcoming.length ? list(upcoming) : <p className="mt-2 text-sm text-slate-600">Planlanmış görüşme yok.</p>}</section>
       <section className={panel}><h2 className="font-bold">Açık saatler</h2>
         {data && !free.length && <p className="mt-2 text-sm text-slate-600">Açık saat yok. Adaylar şu anda görüşme seçemez.</p>}
+        {free.some(([, slots]) => slots.some(slot => slot.hidden)) && <p className="mt-2 text-sm text-slate-600">Üstü çizili saatte kişi dolu veya takvimi bağlı değil; o kişi için adaya gösterilmez.</p>}
         {free.map(([day, slots]) => <div key={day} className="mt-4"><h3 className="text-sm font-semibold">{day}</h3>
-          <div className="mt-2 flex flex-wrap gap-2">{slots.map(slot => <button key={slot.id} type="button" disabled={busy} title={slot.host + ' · Kapatmak için tıklayın'}
-            aria-label={clock.format(new Date(slot.startsAt)) + ' saatini kapat'} onClick={() => act(() => crmApi.closeSlot(slot.id))}
-            className="min-h-9 rounded-md border border-slate-300 px-3 text-sm tabular-nums hover:border-red-600 hover:text-red-700">{clock.format(new Date(slot.startsAt))} ×</button>)}</div></div>)}
+          <div className="mt-2 flex flex-wrap gap-2">{slots.map(slot => <button key={slot.id} type="button" disabled={busy} title={slot.host + (slot.hidden ? ' · Takvimi dolu veya bağlı değil, aday görmez' : '') + ' · Kapatmak için tıklayın'}
+            aria-label={slot.host + ' ' + clock.format(new Date(slot.startsAt)) + ' saatini kapat'} onClick={() => act(() => crmApi.closeSlot(slot.id))}
+            className={'min-h-9 rounded-md border px-3 text-sm tabular-nums hover:border-red-600 hover:text-red-700 ' + (slot.hidden ? 'border-dashed border-slate-300 text-slate-500 line-through' : 'border-slate-300')}>{clock.format(new Date(slot.startsAt))}{hosts.length > 1 && ' ' + slot.host.split(' ')[0]} ×</button>)}</div></div>)}
       </section>
       <KabumiBookings />
     </div>
     <form className={panel + ' space-y-4 text-sm'} onSubmit={event => {
       event.preventDefault();
       void act(async () => {
-        const { hostId, from, to, minutes, meetUrl } = plan;
-        const { created, skipped } = await crmApi.openSlots({ hostId, from, to, minutes, meetUrl: meetUrl.trim(), days });
+        const { from, to, minutes } = plan;
+        const { created, skipped } = await crmApi.openSlots({ hostIds: chosen, from, to, minutes, days });
         return created + ' saat açıldı.' + (skipped ? ' ' + skipped + ' saat geçmişte kaldığı veya zaten açık olduğu için atlandı.' : '');
       });
     }}>
       <h2 className="text-base font-bold">Saat aç</h2>
-      <label className="block font-medium">Görüşmeyi yapacak kişi
-        <select className={field + ' mt-1 w-full'} required value={plan.hostId} onChange={event => setPlan({ ...plan, hostId: event.target.value })}>
-          {data?.hosts.map(host => <option key={host.id} value={host.id}>{host.name}</option>)}</select></label>
+      <fieldset><legend className="font-medium">Kimler için</legend>
+        {!joined.length && <p className="mt-1 text-slate-600">{hosts.length ? 'Eklediğiniz kişi takvimini bağlayınca burada görünür.' : 'Önce görüşmeyi yapacak kişiyi ekleyin.'}</p>}
+        {joined.map(host => <label key={host.id} className="flex min-h-9 items-center gap-2">
+          <input type="checkbox" checked={chosen.includes(host.id)} onChange={event => setPlan({ ...plan, hostIds: event.target.checked ? [...chosen, host.id] : chosen.filter(id => id !== host.id) })} />
+          {host.name}{host.state !== 'CONNECTED' && <span className="text-slate-600">(takvim bağlantısı koptu)</span>}</label>)}
+      </fieldset>
       <div className="grid grid-cols-2 gap-3">
         <label className="font-medium">İlk gün<input type="date" required min={today()} className={field + ' mt-1 w-full'} value={plan.first} onChange={event => setPlan({ ...plan, first: event.target.value })} /></label>
         <label className="font-medium">Son gün<input type="date" required min={plan.first} className={field + ' mt-1 w-full'} value={plan.last} onChange={event => setPlan({ ...plan, last: event.target.value })} /></label>
@@ -112,9 +121,7 @@ export function IntroCalendarAdmin({ onOpenLead, onChanged }: { onOpenLead: (id:
       <label className="block font-medium">Görüşme süresi
         <select className={field + ' mt-1 w-full'} value={plan.minutes} onChange={event => setPlan({ ...plan, minutes: Number(event.target.value) })}>
           {[15, 20, 30, 45, 60].map(value => <option key={value} value={value}>{value} dakika</option>)}</select></label>
-      <label className="block font-medium">Google Meet linki
-        <input type="url" required placeholder="https://meet.google.com/abc-defg-hij" className={field + ' mt-1 w-full'} value={plan.meetUrl} onChange={event => setPlan({ ...plan, meetUrl: event.target.value })} /></label>
-      <Button type="submit" className="w-full" disabled={busy || !days.length || days.length > 62}>{days.length ? days.length + ' gün için saat aç' : 'Gün seçin'}</Button>
+      <Button type="submit" className="w-full" disabled={busy || !chosen.length || !days.length || days.length > 62}>{!chosen.length ? 'Kişi seçin' : days.length ? days.length + ' gün için saat aç' : 'Gün seçin'}</Button>
       {days.length > 62 && <p>En çok 62 gün seçin.</p>}
       {message && <p role="status" className="font-medium">{message}</p>}
     </form>

@@ -28,7 +28,7 @@ const introAppointment = () => `,coalesce((SELECT jsonb_build_object(
     'status',CASE WHEN booking.state='cancelled' THEN 'cancelled' ELSE 'confirmed' END,
     'startsAt',slot.starts_at,'endsAt',slot.ends_at,
     'meetUrl',CASE WHEN booking.state='confirmed' THEN slot.meet_url END,'hosts',jsonb_build_array(host.name))
-  FROM intro_bookings booking JOIN intro_slots slot ON slot.id=booking.slot_id JOIN users host ON host.id=slot.host_id
+  FROM intro_bookings booking JOIN intro_slots slot ON slot.id=booking.slot_id JOIN intro_hosts host ON host.id=slot.host_id
   JOIN public_visitors visitor ON visitor.id=booking.visitor_id
   WHERE request.id IS NOT NULL AND lower(btrim(visitor.email))=lower(btrim(u.email))
   ORDER BY (booking.state='confirmed') DESC,booking.created_at DESC LIMIT 1)

@@ -29,9 +29,9 @@ export function welcomeTemplate(name, token) {
   };
 }
 
-/** Hatırlatma şablonları: gövdede {{1}} = ad, ardından values; ilk düğme takvim bağlantısı. */
+/** Gövdede {{1}} = ad, ardından values. token varsa ilk düğme takvim bağlantısıdır. */
 export const templateMessage = (template, values, token) => lead => ({ type: 'template', template: { name: template, language: language(), components: [
-  { type: 'body', parameters: [firstName(lead.name), ...values].map(text => ({ type: 'text', text })) }, button(token)] } });
+  { type: 'body', parameters: [firstName(lead.name), ...values].map(text => ({ type: 'text', text })) }, ...(token ? [button(token)] : [])] } });
 
 /** Mesajı önce kaydeder, sonra gönderir. Yanıt alınamazsa UNKNOWN kalır ve kendiliğinden yinelenmez. */
 export async function deliver(pool, lead, { kind, message, body, actorId = null, requestId = null, fetchImpl = fetch }) {

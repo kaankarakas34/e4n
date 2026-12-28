@@ -69,6 +69,7 @@ import { installKabumiBookingAdmin, installKabumiWebhook } from './kabumi-webhoo
 import { installKapsoWebhook } from './kapso.js';
 import { installMetaLeads } from './meta-leads.js';
 import { installIntroBookings } from './intro-bookings.js';
+import { installIntroHosts } from './intro-hosts.js';
 import { installCrmAdmin } from './crm-admin.js';
 import { installMemberForms } from './member-forms.js';
 import { installMembershipIntroTasks } from './membership-intro-tasks.js';
@@ -2634,6 +2635,7 @@ app.post('/api/payment/pay', async (req, res) => {
 installMembershipOffers(app, { pool, authenticateToken, membershipPrices, sendEmail });
 installKabumiBookingAdmin(app, { pool, authenticateToken });
 installIntroBookings(app, { pool, authenticateToken, sendEmail, limiter: createRateLimiter({ windowMs: 60 * 1000, max: 40 }) });
+installIntroHosts(app, { pool, authenticateToken, sendEmail, limiter: createRateLimiter({ windowMs: 60 * 1000, max: 30 }) });
 installCrmAdmin(app, { pool, authenticateToken });
 installMemberForms(app, { pool, authenticateToken, requireActiveAdmin });
 installMembershipIntroTasks(app, { pool, authenticateToken });

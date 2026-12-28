@@ -184,9 +184,11 @@ try {
 
   // Saat açma
   const day = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
-  const plan = { hostId: admin.id, days: [day], from: '10:00', to: '11:30', minutes: 30, meetUrl: 'https://meet.google.com/abc-defg-hij' };
+  const meetUrl = 'https://meet.google.com/abc-defg-hij';
+  const host = await one("INSERT INTO intro_hosts(name,email,meet_url,provider,calendar_secret,connected_at,busy_at,checked_at) VALUES ('Görüşen','gorusen@example.invalid',$1,'link','test',now(),now(),now()+interval '1 day') RETURNING id", [meetUrl]);
+  const plan = { hostIds: [host.id], days: [day], from: '10:00', to: '11:30', minutes: 30 };
   assert.equal((await call('POST', '/admin/intro/slots', plan, member)).status, 403);
-  assert.equal((await call('POST', '/admin/intro/slots', { ...plan, meetUrl: 'https://example.invalid' }, admin)).status, 400);
+  assert.equal((await call('POST', '/admin/intro/slots', { ...plan, hostIds: [admin.id] }, admin)).status, 400);
   assert.deepEqual((await call('POST', '/admin/intro/slots', plan, admin)).data, { created: 3, skipped: 0 });
   assert.deepEqual((await call('POST', '/admin/intro/slots', plan, admin)).data, { created: 0, skipped: 3 });
 
@@ -194,7 +196,9 @@ try {
   const path = '/gorusme/' + lead.booking_token;
   const page = (await call('GET', path)).data;
   assert.equal(page.slots.length, 3); assert.equal(page.slots[0].startsAt, day + 'T07:00:00.000Z');
-  assert.ok(!JSON.stringify(page).includes('555') && !JSON.stringify(page).includes('@'));
+  // Rastgele saat kimliği de 555 içerebilir; kimlikler dışında aranır.
+  const shown = JSON.stringify({ ...page, slots: page.slots.map(slot => ({ ...slot, id: '' })) });
+  assert.ok(!shown.includes('555') && !shown.includes('@'), shown);
   assert.equal((await call('GET', '/gorusme/' + 'x'.repeat(24))).status, 404);
   const other = await byMeta(6);
   const race = await Promise.all([lead, other].map(item => call('POST', `/gorusme/${item.booking_token}/book`, { slotId: page.slots[0].id })));
@@ -256,7 +260,7 @@ try {
   assert.equal(await notifyMeta([7, 8, 9]), 200);
   await pool.query("UPDATE public_visitors SET whatsapp_attempted_at=now()-interval '3 days' WHERE meta_lead_id IN ('7','8')");
   await kapso('received', { id: 'wamid.in3', from: '905550000008', type: 'text', text: { body: 'Ücret?' } });
-  const tomorrow = await one("INSERT INTO intro_slots(host_id,starts_at,ends_at,meet_url) VALUES ($1,now()+interval '20 hours',now()+interval '21 hours',$2) RETURNING id", [admin.id, plan.meetUrl]);
+  const tomorrow = await one("INSERT INTO intro_slots(host_id,starts_at,ends_at,meet_url) VALUES ($1,now()+interval '20 hours',now()+interval '21 hours',$2) RETURNING id", [host.id, meetUrl]);
   const soon = await byMeta(9);
   assert.equal((await call('POST', `/gorusme/${soon.booking_token}/book`, { slotId: tomorrow.id })).status, 201);
   const already = sent.length;
@@ -288,7 +292,7 @@ try {
   assert.equal((await call('POST', `/gorusme/${token}/book`, { slotId: page.slots[0].id })).status, 201);
   const { readIntroRequest } = await import('../src/membership-intro-requests.js');
   const request = await readIntroRequest(pool, member.id, process.env.MEMBERSHIP_OFFER_VISITS_FROM);
-  assert.equal(request.introAppointment.status, 'confirmed'); assert.equal(request.introAppointment.meetUrl, plan.meetUrl);
+  assert.equal(request.introAppointment.status, 'confirmed'); assert.equal(request.introAppointment.meetUrl, meetUrl);
   const queue = await call('GET', '/admin/membership/intro-requests', null, admin);
   assert.equal(queue.data.requests[0].introAppointment.status, 'confirmed');
 

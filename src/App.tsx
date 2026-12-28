@@ -24,6 +24,7 @@ const AdminEvents = React.lazy(() => import('./pages/AdminEvents').then(m => ({ 
 const UserEvents = React.lazy(() => import('./pages/UserEvents').then(m => ({ default: m.UserEvents })));
 const AdminDashboard = React.lazy(() => import('./pages/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
 const AdminMembershipJourney = React.lazy(() => import('./pages/AdminMembershipJourney').then(m => ({ default: m.AdminMembershipJourney })));
+const CalendarConnectPage = React.lazy(() => import('./pages/CalendarConnectPage').then(m => ({ default: m.CalendarConnectPage })));
 const IntroBookingPage = React.lazy(() => import('./pages/IntroBookingPage').then(m => ({ default: m.IntroBookingPage })));
 const AdminCRM = React.lazy(() => import('./pages/AdminCRM').then(m => ({ default: m.AdminCRM })));
 const AdminMembers = React.lazy(() => import('./pages/AdminMembers').then(m => ({ default: m.AdminMembers })));
@@ -240,6 +241,7 @@ function App() {
               <Route path="/auth/sign-up" element={<LegacyMembershipEntry />} />
 
               <Route path="/gorusme/:token" element={<IntroBookingPage />} />
+              <Route path="/takvim-bagla/:token" element={<CalendarConnectPage />} />
               <Route path="/ziyaretci-ol" element={<LegacyMembershipEntry />} />
               <Route path="/basvuru" element={<LegacyMembershipEntry />} />
               <Route path="/degerlendirme" element={<LegacyMembershipEntry />} />

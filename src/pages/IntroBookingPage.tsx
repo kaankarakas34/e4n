@@ -10,7 +10,7 @@ export function IntroBookingPage() {
 
   return <div className="min-h-screen bg-e4n-black text-e4n-white">
     <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
-      <Logo />
+      <Logo variant="icon" className="justify-start" />
       <h1 className="mt-8 font-display text-3xl font-black tracking-tight sm:text-5xl">{name ? `Merhaba ${name}, tanışalım.` : 'Tanışma görüşmesi'}</h1>
       <p className="mt-4 max-w-xl text-e4n-muted">E4N, her meslekten tek temsilcinin yer aldığı kapalı iş gruplarından oluşur. Videoyu izleyin, size uygun günü ve saati seçin. Ayrıntıları Google Meet görüşmesinde anlatalım.</p>
       <iframe className="mt-6 aspect-video w-full rounded-lg border-0" title="E4N tanıtım videosu"

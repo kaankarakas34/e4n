@@ -71,6 +71,10 @@
       "destination": "/_app"
     },
     {
+      "source": "/takvim-bagla/:token",
+      "destination": "/_app"
+    },
+    {
       "source": "/ziyaretci-ol",
       "destination": "/_app"
     },
@@ -461,6 +465,15 @@
     },
     {
       "source": "/gorusme/:token",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/takvim-bagla/:token",
       "headers": [
         {
           "key": "X-Robots-Tag",

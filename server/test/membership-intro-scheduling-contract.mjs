@@ -55,6 +55,7 @@ try {
     created_at timestamptz DEFAULT '2026-12-01');
     CREATE TABLE groups(id uuid PRIMARY KEY, status text);
     CREATE TABLE public_visitors(id uuid PRIMARY KEY,email text);
+    CREATE TABLE intro_hosts(id uuid PRIMARY KEY,name text);
     CREATE TABLE intro_slots(id uuid PRIMARY KEY,host_id uuid,starts_at timestamptz,ends_at timestamptz,meet_url text);
     CREATE TABLE intro_bookings(id uuid PRIMARY KEY,slot_id uuid,visitor_id uuid,state text,created_at timestamptz DEFAULT now());
     CREATE TABLE group_members(user_id uuid, group_id uuid, status text, role text);

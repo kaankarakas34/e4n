@@ -1,6 +1,7 @@
 import { isUuid } from './group-capacity.js';
-import { validIntroMeetUrl } from './membership-intro-calendar.js';
 import { bookingToken, logEvent, siteUrl, transaction } from './crm-store.js';
+import { hostFree, hostReady, listHosts, refreshHosts } from './intro-hosts.js';
+import { deliver, kapsoConnected, templateMessage } from './kapso.js';
 
 const tokenShape = /^[\w-]{24}$/;
 const emailShape = /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/;
@@ -14,12 +15,12 @@ const answer = (res, error) => {
   return res.status(503).json({ error: 'İşlem tamamlanamadı. Lütfen tekrar deneyin.' });
 };
 
-// Şu andan en az 2 saat sonrası ve en çok 60 gün; dolu saatler listelenmez.
-const openSlot = `s.closed_at IS NULL AND s.starts_at>now()+interval '2 hours' AND s.starts_at<now()+interval '60 days'
+// Şu andan en az 2 saat sonrası ve en çok 60 gün. Saat, onu açan kişilerden en az biri boşsa görünür.
+const openSlot = `${hostReady} AND ${hostFree} AND s.closed_at IS NULL AND s.starts_at>now()+interval '2 hours' AND s.starts_at<now()+interval '60 days'
   AND NOT EXISTS(SELECT 1 FROM intro_bookings taken WHERE taken.slot_id=s.id AND taken.state<>'cancelled')`;
 
 const bookingSql = `SELECT b.id,b.state,b.email_state,s.starts_at AS "startsAt",s.ends_at AS "endsAt",s.meet_url AS "meetUrl",u.name AS host
-  FROM intro_bookings b JOIN intro_slots s ON s.id=b.slot_id JOIN users u ON u.id=s.host_id`;
+  FROM intro_bookings b JOIN intro_slots s ON s.id=b.slot_id JOIN intro_hosts u ON u.id=s.host_id`;
 
 const icsDate = value => new Date(value).toISOString().replace(/[-:]|\.\d{3}/g, '');
 function calendarFile(booking, cancelled) {
@@ -31,17 +32,32 @@ function calendarFile(booking, cancelled) {
     'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
 }
 
-async function notify(pool, sendEmail, bookingId, cancelled = false) {
+/** Adaya ve görüşmeyi yapacak kişiye WhatsApp bilgisi. Şablon tanımlı değilse gönderilmez. */
+async function tellWhatsapp(pool, booking, time, cancelled, onlyHost) {
+  if (!kapsoConnected()) return;
+  const { KAPSO_BOOKED_TEMPLATE: booked, KAPSO_HOST_TEMPLATE: host } = process.env;
+  await Promise.all([
+    booked && !cancelled && !onlyHost && deliver(pool, { id: booking.visitorId, name: booking.name, phone: booking.phone }, {
+      kind: 'BOOKED', message: templateMessage(booked, [time], booking.token), body: 'Görüşme onayı: ' + time }),
+    host && booking.hostPhone && deliver(pool, { id: booking.visitorId, name: booking.host, phone: booking.hostPhone }, {
+      kind: 'HOST', message: templateMessage(host, [cancelled ? 'iptal edildi' : 'planlandı', booking.name, time]),
+      body: booking.host + ' için: görüşme ' + (cancelled ? 'iptal edildi: ' : 'planlandı: ') + time }),
+  ]);
+}
+
+/** onlyHost: aday başka saate geçti; yalnız eski görüşmenin sahibi iptali öğrenir. */
+async function notify(pool, sendEmail, bookingId, { cancelled = false, onlyHost = false } = {}) {
   const { rows: [booking] } = await pool.query(`SELECT b.id,s.starts_at AS "startsAt",s.ends_at AS "endsAt",s.meet_url AS "meetUrl",
-      host.name AS host,host.email AS "hostEmail",v.name,v.email,v.phone,v.booking_token AS token
-    FROM intro_bookings b JOIN intro_slots s ON s.id=b.slot_id JOIN users host ON host.id=s.host_id
+      host.name AS host,host.email AS "hostEmail",host.phone AS "hostPhone",v.id AS "visitorId",v.name,v.email,v.phone,v.booking_token AS token
+    FROM intro_bookings b JOIN intro_slots s ON s.id=b.slot_id JOIN intro_hosts host ON host.id=s.host_id
     JOIN public_visitors v ON v.id=b.visitor_id WHERE b.id=$1`, [bookingId]);
   if (!booking) return;
   const time = dateLabel.format(new Date(booking.startsAt)) + ' (İstanbul saati)';
   const files = [{ filename: 'e4n-gorusme.ics', content: calendarFile(booking, cancelled), contentType: 'text/calendar; charset=utf-8' }];
   const link = siteUrl() + '/gorusme/' + booking.token;
+  const whatsapp = tellWhatsapp(pool, booking, time, cancelled, onlyHost).catch(() => console.error('Booking WhatsApp failed'));
   let state = 'NO_EMAIL';
-  if (booking.email) {
+  if (booking.email && !onlyHost) {
     const html = '<p>Merhaba ' + escapeHtml(booking.name) + ',</p>' + (cancelled
       ? '<p>' + time + ' için planlanan E4N tanışma görüşmeniz iptal edildi.</p><p><a href="' + link + '">Yeni gün ve saat seçin</a></p>'
       : '<p>E4N tanışma görüşmeniz planlandı.</p><p><strong>' + time + '</strong><br>Görüşeceğiniz kişi: ' + escapeHtml(booking.host)
@@ -49,9 +65,10 @@ async function notify(pool, sendEmail, bookingId, cancelled = false) {
     const result = await sendEmail(booking.email, cancelled ? 'E4N tanışma görüşmeniz iptal edildi' : 'E4N tanışma görüşmeniz', html, files).catch(() => null);
     state = result?.success ? 'SENT' : 'FAILED';
   }
-  await pool.query('UPDATE intro_bookings SET email_state=$2 WHERE id=$1', [bookingId, state]);
+  if (!onlyHost) await pool.query('UPDATE intro_bookings SET email_state=$2 WHERE id=$1', [bookingId, state]);
   if (booking.hostEmail) await sendEmail(booking.hostEmail, (cancelled ? 'Görüşme iptal: ' : 'Yeni görüşme: ') + String(booking.name).replace(/[\r\n]/g, ' '),
     '<p>' + escapeHtml(booking.name) + ' · ' + escapeHtml(booking.phone) + ' · ' + escapeHtml(booking.email) + '</p><p>' + time + '</p>', files).catch(() => null);
+  await whatsapp;
 }
 
 export function installIntroBookings(app, { pool, authenticateToken, sendEmail, limiter }) {
@@ -68,7 +85,7 @@ export function installIntroBookings(app, { pool, authenticateToken, sendEmail, 
   const publicState = async (db, visitor) => {
     const booking = await latest(db, visitor.id);
     const { rows: slots } = closed(visitor) || booking?.state === 'completed' ? { rows: [] } : await db.query(`
-      SELECT DISTINCT ON (s.starts_at) s.id,s.starts_at AS "startsAt",s.ends_at AS "endsAt" FROM intro_slots s
+      SELECT DISTINCT ON (s.starts_at) s.id,s.starts_at AS "startsAt",s.ends_at AS "endsAt" FROM intro_slots s JOIN intro_hosts h ON h.id=s.host_id
       WHERE ${openSlot} ORDER BY s.starts_at,s.id LIMIT 1000`);
     return { firstName: String(visitor.name).trim().split(/\s+/)[0], needsEmail: !emailShape.test(visitor.email ?? ''), closed: closed(visitor), slots,
       booking: booking && { state: booking.state, startsAt: booking.startsAt, endsAt: booking.endsAt, host: booking.host,
@@ -77,7 +94,11 @@ export function installIntroBookings(app, { pool, authenticateToken, sendEmail, 
 
   app.get('/api/gorusme/:token', limiter, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
-    try { return res.json(await publicState(pool, await visitorFor(pool, req.params.token))); } catch (error) { return answer(res, error); }
+    try {
+      const visitor = await visitorFor(pool, req.params.token);
+      await refreshHosts(pool);
+      return res.json(await publicState(pool, visitor));
+    } catch (error) { return answer(res, error); }
   });
 
   app.post('/api/gorusme/:token/book', limiter, async (req, res) => {
@@ -85,7 +106,12 @@ export function installIntroBookings(app, { pool, authenticateToken, sendEmail, 
     try {
       const { slotId, email } = req.body ?? {};
       if (!isUuid(slotId)) throw fail(400, 'SLOT_INVALID', 'Bir saat seçin.');
-      const { visitor, bookingId } = await transaction(pool, async db => {
+      await visitorFor(pool, req.params.token);
+      // Seçilen saatteki kişilerin takvimi onaydan hemen önce yeniden okunur.
+      const { rows: hosts } = await pool.query(`SELECT s.host_id FROM intro_slots s JOIN intro_slots chosen USING (starts_at,ends_at)
+        WHERE chosen.id=$1 AND s.closed_at IS NULL`, [slotId]);
+      if (hosts.length) await refreshHosts(pool, { ids: hosts.map(row => row.host_id), maxAge: 0 });
+      const book = () => transaction(pool, async db => {
         const visitor = await visitorFor(db, req.params.token, true);
         if (closed(visitor)) throw fail(409, 'CLOSED', 'Bu başvuru için yeni görüşme seçilemiyor.');
         if (!emailShape.test(visitor.email ?? '')) {
@@ -93,18 +119,27 @@ export function installIntroBookings(app, { pool, authenticateToken, sendEmail, 
           visitor.email = email.trim().toLowerCase();
           await db.query('UPDATE public_visitors SET email=$2 WHERE id=$1', [visitor.id, visitor.email]);
         }
-        const { rows: [slot] } = await db.query(`SELECT s.id,s.starts_at FROM intro_slots s WHERE s.id=$1 AND ${openSlot} FOR UPDATE OF s`, [slotId]);
-        if (!slot) throw fail(409, 'SLOT_TAKEN', 'Bu saat az önce doldu. Lütfen başka bir saat seçin.');
         const current = await latest(db, visitor.id);
         if (current?.state === 'completed') throw fail(409, 'CLOSED', 'Görüşmeniz tamamlanmış görünüyor.');
+        const { rows: [chosen] } = await db.query('SELECT starts_at FROM intro_slots WHERE id=$1', [slotId]);
+        // Aynı saate ikinci basış yeni görüşme açmaz.
+        if (current?.state === 'confirmed' && +chosen?.starts_at === +current.startsAt) return { visitor };
+        // O saatte boş olanlardan yaklaşan görüşmesi en az olan kişi seçilir.
+        const { rows: [slot] } = await db.query(`SELECT s.id,s.starts_at FROM intro_slots s JOIN intro_hosts h ON h.id=s.host_id
+          WHERE (s.starts_at,s.ends_at)=(SELECT starts_at,ends_at FROM intro_slots WHERE id=$1) AND ${openSlot}
+          ORDER BY (SELECT count(*) FROM intro_bookings b JOIN intro_slots o ON o.id=b.slot_id WHERE o.host_id=h.id AND b.state='confirmed' AND o.starts_at>now()),s.id
+          LIMIT 1 FOR UPDATE OF s SKIP LOCKED`, [slotId]);
+        if (!slot) throw fail(409, 'SLOT_TAKEN', 'Bu saat az önce doldu. Lütfen başka bir saat seçin.');
         // Yeni seçim eskisinin yerine geçer; eski saat yeniden açılır.
         await db.query("UPDATE intro_bookings SET state='cancelled',updated_at=now() WHERE visitor_id=$1 AND state='confirmed'", [visitor.id]);
-        const { rows: [created] } = await db.query('INSERT INTO intro_bookings(slot_id,visitor_id) VALUES ($1,$2) RETURNING id', [slotId, visitor.id]);
+        const { rows: [created] } = await db.query('INSERT INTO intro_bookings(slot_id,visitor_id) VALUES ($1,$2) RETURNING id', [slot.id, visitor.id]);
         await db.query("UPDATE public_visitors SET status='BOOKED' WHERE id=$1", [visitor.id]);
         await logEvent(db, visitor.id, current?.state === 'confirmed' ? 'BOOKING_CHANGED' : 'BOOKED', dateLabel.format(slot.starts_at));
-        return { visitor, bookingId: created.id };
+        return { visitor, bookingId: created.id, replaced: current?.state === 'confirmed' ? current.id : null };
       });
-      await notify(pool, sendEmail, bookingId).catch(() => null);
+      // Aynı anda gelen iki istek aynı kişiye denk gelirse ikincisi bir kez daha, boş kalan kişiyle denenir.
+      const { visitor, bookingId, replaced } = await book().catch(error => { if (error.code === '23505') return book(); throw error; });
+      await Promise.all([bookingId && notify(pool, sendEmail, bookingId), replaced && notify(pool, sendEmail, replaced, { cancelled: true, onlyHost: true })]).catch(() => null);
       return res.status(201).json(await publicState(pool, { ...visitor, status: 'BOOKED' }));
     } catch (error) { return answer(res, error); }
   });
@@ -123,7 +158,7 @@ export function installIntroBookings(app, { pool, authenticateToken, sendEmail, 
     try {
       const visitor = await visitorFor(pool, req.params.token);
       const booking = await cancel('s.starts_at>now() AND b.visitor_id=$1', visitor.id);
-      await notify(pool, sendEmail, booking.id, true).catch(() => null);
+      await notify(pool, sendEmail, booking.id, { cancelled: true }).catch(() => null);
       return res.json(await publicState(pool, await visitorFor(pool, req.params.token)));
     } catch (error) { return answer(res, error); }
   });
@@ -152,39 +187,39 @@ export function installIntroBookings(app, { pool, authenticateToken, sendEmail, 
   app.get('/api/admin/intro/calendar', authenticateToken, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     try {
+      await refreshHosts(pool);
       const { rows: slots } = await pool.query(`SELECT s.id,s.starts_at AS "startsAt",s.ends_at AS "endsAt",s.meet_url AS "meetUrl",
-          s.host_id AS "hostId",u.name AS host,b.id AS "bookingId",b.state,b.email_state AS "emailState",v.id AS "visitorId",v.name AS "visitorName",v.phone AS "visitorPhone"
-        FROM intro_slots s JOIN users u ON u.id=s.host_id
+          s.host_id AS "hostId",u.name AS host,b.id AS "bookingId",b.state,b.email_state AS "emailState",v.id AS "visitorId",v.name AS "visitorName",v.phone AS "visitorPhone",
+          b.id IS NULL AND NOT (${hostReady} AND ${hostFree}) AS hidden
+        FROM intro_slots s JOIN intro_hosts h ON h.id=s.host_id JOIN intro_hosts u ON u.id=s.host_id
         LEFT JOIN intro_bookings b ON b.slot_id=s.id AND b.state<>'cancelled' LEFT JOIN public_visitors v ON v.id=b.visitor_id
         WHERE (s.closed_at IS NULL OR b.id IS NOT NULL) AND s.starts_at>now()-interval '30 days' AND (b.id IS NOT NULL OR s.starts_at>now())
         ORDER BY s.starts_at,u.name`);
-      const { rows: hosts } = await pool.query("SELECT id,name FROM users WHERE role IN ('ADMIN','PRESIDENT') AND account_status='ACTIVE' ORDER BY (id=$1) DESC,name", [req.user.id]);
-      const { rows: [last] } = await pool.query('SELECT meet_url FROM intro_slots ORDER BY created_at DESC LIMIT 1');
-      return res.json({ slots, hosts, lastMeetUrl: last?.meet_url ?? '' });
+      return res.json({ slots, hosts: await listHosts(pool) });
     } catch (error) { return answer(res, error); }
   });
 
   // Günler × saat aralığı kadar randevu saati açar; dolu saatlerle çakışanlar atlanır.
   app.post('/api/admin/intro/slots', authenticateToken, async (req, res) => {
     try {
-      const { hostId, days, from, to, minutes, meetUrl } = req.body ?? {};
+      const { hostIds, days, from, to, minutes } = req.body ?? {};
       const clock = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value ?? '') ? Number(value.slice(0, 2)) * 60 + Number(value.slice(3)) : NaN;
       const [start, end] = [clock(from), clock(to)];
       const validDays = Array.isArray(days) && days.length > 0 && days.length <= 62
         && days.every(day => /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().startsWith(day));
-      if (!isUuid(hostId) || !validDays || ![15, 20, 30, 45, 60].includes(minutes) || !(end - start >= minutes)) throw fail(400, 'SLOTS_INVALID', 'Günleri, saat aralığını ve süreyi kontrol edin.');
-      if (!validIntroMeetUrl(meetUrl)) throw fail(400, 'MEET_INVALID', 'Google Meet linkini https://meet.google.com/abc-defg-hij biçiminde girin.');
-      const { rowCount: host } = await pool.query("SELECT 1 FROM users WHERE id=$1 AND role IN ('ADMIN','PRESIDENT') AND account_status='ACTIVE'", [hostId]);
-      if (!host) throw fail(400, 'HOST_INVALID', 'Görüşmeyi yapacak kişiyi seçin.');
+      if (!Array.isArray(hostIds) || !hostIds.length || hostIds.length > 50 || !hostIds.every(isUuid) || !validDays || ![15, 20, 30, 45, 60].includes(minutes) || !(end - start >= minutes)) throw fail(400, 'SLOTS_INVALID', 'Günleri, saat aralığını ve süreyi kontrol edin.');
+      const people = [...new Set(hostIds)];
+      const { rowCount: known } = await pool.query('SELECT 1 FROM intro_hosts WHERE id=ANY($1::uuid[]) AND removed_at IS NULL AND meet_url<>\'\'', [people]);
+      if (known !== people.length) throw fail(400, 'HOST_INVALID', 'Görüşmeyi yapacak kişiyi seçin.');
       const starts = [...new Set(days)].flatMap(day => {
         const list = [];
         for (let at = start; at + minutes <= end; at += minutes) list.push(day + ' ' + String(Math.floor(at / 60)).padStart(2, '0') + ':' + String(at % 60).padStart(2, '0'));
         return list;
       });
       const { rowCount: created } = await pool.query(`INSERT INTO intro_slots(host_id,starts_at,ends_at,meet_url,created_by)
-        SELECT $1,at,at+make_interval(mins=>$3),$4,$5 FROM (SELECT value::timestamp AT TIME ZONE 'Europe/Istanbul' AS at FROM unnest($2::text[]) value) times
-        WHERE at>now() ON CONFLICT DO NOTHING`, [hostId, starts, minutes, meetUrl, req.user.id]);
-      return res.status(201).json({ created, skipped: starts.length - created });
+        SELECT h.id,at,at+make_interval(mins=>$3),h.meet_url,$4 FROM intro_hosts h,(SELECT value::timestamp AT TIME ZONE 'Europe/Istanbul' AS at FROM unnest($2::text[]) value) times
+        WHERE h.id=ANY($1::uuid[]) AND at>now() ON CONFLICT DO NOTHING`, [people, starts, minutes, req.user.id]);
+      return res.status(201).json({ created, skipped: starts.length * people.length - created });
     } catch (error) { return answer(res, error); }
   });
 
@@ -208,7 +243,7 @@ export function installIntroBookings(app, { pool, authenticateToken, sendEmail, 
       if (!isUuid(id) || !['completed', 'no_show', 'cancelled'].includes(state)) throw fail(400, 'STATE_INVALID', 'Geçerli bir sonuç seçin.');
       if (state === 'cancelled') {
         await cancel('b.id=$1', id, req.user.id);
-        await notify(pool, sendEmail, id, true).catch(() => null);
+        await notify(pool, sendEmail, id, { cancelled: true }).catch(() => null);
       } else await transaction(pool, async db => {
         const { rows: [booking] } = await db.query(`UPDATE intro_bookings b SET state=$2,updated_at=now() FROM intro_slots s
           WHERE b.id=$1 AND s.id=b.slot_id AND s.starts_at<=now() AND b.state<>'cancelled' RETURNING b.visitor_id`, [id, state]);

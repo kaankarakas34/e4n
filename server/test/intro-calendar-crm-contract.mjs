@@ -318,6 +318,11 @@ try {
   assert.equal((await call('POST', `/admin/crm/leads/${other.id}/whatsapp`, {}, admin)).data.code, 'CLOSED');
   assert.equal((await call('GET', '/admin/crm/leads', null, member)).status, 403);
   assert.equal((await call('GET', '/admin/crm/leads')).status, 401);
+  // Sayfadaki video adresine canlı güvenlik başlığı izin vermeli
+  const { readFile } = await import('node:fs/promises');
+  const [, videoHost] = /src="(https:\/\/[^/"]+)\/embed/.exec(await readFile(new URL('../../src/pages/IntroBookingPage.tsx', import.meta.url), 'utf8'));
+  const frames = /frame-src ([^;]+)/.exec(await readFile(new URL('../../vercel.json', import.meta.url), 'utf8'))[1].split(' ');
+  assert.ok(frames.includes(videoHost), videoHost);
   console.log('Intro calendar & CRM contract PASS');
 } finally {
   server.closeAllConnections(); server.close(); provider.close(); await pool.end();

@@ -2,9 +2,11 @@ import {randomUUID,timingSafeEqual} from 'node:crypto';
 import {runEventCompletion} from './cron/event-completion.js';
 import {runSubscriptionReminders} from './cron/subscription-reminders.js';
 import {runChampionCalculation} from './cron/champion-calculation.js';
+import {runCrmReminders} from './crm-reminders.js';
 
-export const jobNames=['event-completion','subscription-reminders','champion-calculation'];
+export const jobNames=['event-completion','subscription-reminders','champion-calculation','crm-reminders'];
 export const manualJobs=jobNames.slice(0,2);
+const scheduledJobs=[...manualJobs,'crm-reminders'];
 
 const summaryOf=result=>{
   const summary=Object.fromEntries(
@@ -37,6 +39,8 @@ export async function runAuditedWebJob(pool,{job,source='SCHEDULE',sendMail,cham
         result=await runEventCompletion(pool);
       }else if(job==='subscription-reminders'){
         result=await runSubscriptionReminders(pool,{sendMail});
+      }else if(job==='crm-reminders'){
+        result=await runCrmReminders(pool);
       }else if(job==='champion-calculation'){
         const opts=championOptions||(()=>{
           const end=new Date();
@@ -153,7 +157,7 @@ export function installWebJobOperations(app,{pool,authenticateToken,sendMail}){
     if(!configured()||typeof secret!=='string'||secret.length<32)return res.sendStatus(503);
     const expected=Buffer.from('Bearer '+secret),actual=Buffer.from(typeof header==='string'?header:'');
     if(actual.length!==expected.length||!timingSafeEqual(actual,expected))return res.sendStatus(401);
-    if(!manualJobs.includes(req.params.job)||Object.keys(req.query).length||req.method!=='GET')return res.sendStatus(400);
+    if(!scheduledJobs.includes(req.params.job)||Object.keys(req.query).length||req.method!=='GET')return res.sendStatus(400);
     try{const result=await runAuditedWebJob(pool,{job:req.params.job,source:'EXTERNAL',sendMail});res.status(['FAILED','UNKNOWN'].includes(result.state)?503:200).json(result);}
     catch{res.status(503).json({error:'Job invocation unavailable'});}
   });

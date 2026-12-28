@@ -13,7 +13,7 @@ export const awaitingVisit = `NOT EXISTS (
     SELECT 1 FROM membership_visit_rights r WHERE r.user_id=u.id
   )`;
 
-const kabumiAppointment = `,(SELECT jsonb_build_object(
+const kabumiBooking = `(SELECT jsonb_build_object(
     'status',booking.status,'startsAt',booking.starts_at,'endsAt',booking.ends_at,
     'meetUrl',CASE WHEN booking.status='confirmed' THEN booking.meet_url END,
     'hosts',(SELECT coalesce(jsonb_agg(host->>'name'),'[]'::jsonb) FROM jsonb_array_elements(booking.hosts) host))
@@ -21,11 +21,22 @@ const kabumiAppointment = `,(SELECT jsonb_build_object(
   WHERE request.id IS NOT NULL AND booking.is_intro AND booking.guest_email=lower(btrim(u.email))
     AND (booking.user_id IS NULL OR booking.user_id=u.id)
   ORDER BY (booking.status='confirmed' AND booking.ends_at>=now()) DESC,
-    booking.source_sent_at DESC,booking.kabumi_booking_id DESC LIMIT 1) AS "kabumiAppointment"`;
+    booking.source_sent_at DESC,booking.kabumi_booking_id DESC LIMIT 1)`;
+
+// Görüşme artık E4N takviminden seçilir; eski Kabumi randevusu yalnız E4N kaydı yoksa gösterilir.
+const introAppointment = () => `,coalesce((SELECT jsonb_build_object(
+    'status',CASE WHEN booking.state='cancelled' THEN 'cancelled' ELSE 'confirmed' END,
+    'startsAt',slot.starts_at,'endsAt',slot.ends_at,
+    'meetUrl',CASE WHEN booking.state='confirmed' THEN slot.meet_url END,'hosts',jsonb_build_array(host.name))
+  FROM intro_bookings booking JOIN intro_slots slot ON slot.id=booking.slot_id JOIN users host ON host.id=slot.host_id
+  JOIN public_visitors visitor ON visitor.id=booking.visitor_id
+  WHERE request.id IS NOT NULL AND lower(btrim(visitor.email))=lower(btrim(u.email))
+  ORDER BY (booking.state='confirmed') DESC,booking.created_at DESC LIMIT 1)
+  ${kabumiAppointmentsEnabled() ? ',' + kabumiBooking : ''}) AS "introAppointment"`;
 
 export async function readIntroRequest(client, userId, cutover, { localAppointmentPilot = false } = {}) {
   const { rows: [result] } = await client.query(`SELECT request.requested_at AS "requestedAt"
-    ${kabumiAppointmentsEnabled() ? kabumiAppointment : ''}
+    ${introAppointment()}
     ${localAppointmentPilot ? `,CASE WHEN a.id IS NOT NULL THEN jsonb_build_object(
       'startsAt',a.starts_at,'endsAt',a.ends_at) END AS "localAppointment"` : ''}
     FROM users u LEFT JOIN membership_intro_requests request ON request.user_id=u.id
@@ -33,8 +44,8 @@ export async function readIntroRequest(client, userId, cutover, { localAppointme
       AND a.state='SCHEDULED'` : ''}
     WHERE u.id=$1 AND ${candidateAccountFilter} AND ${awaitingVisit}`, [userId, cutover]);
   if (!result) return null;
-  const { requestedAt, localAppointment, kabumiAppointment: booking } = result;
-  return { requestedAt, ...(localAppointment ? { localAppointment } : {}), ...(booking ? { kabumiAppointment: booking } : {}) };
+  const { requestedAt, localAppointment, introAppointment: booking } = result;
+  return { requestedAt, ...(localAppointment ? { localAppointment } : {}), ...(booking ? { introAppointment: booking } : {}) };
 }
 
 // Pilot başladıktan sonra kayıt olup henüz tanışma saati seçmemiş adaylar (admin görür).
@@ -107,7 +118,7 @@ export async function listIntroRequests(pool, actorId, cutover, {
     WHERE request.id=$3::uuid AND EXISTS(SELECT 1 FROM permitted)${groupScope}
   ), pending AS (
     SELECT request.id, u.id AS "userId", u.name, u.email, u.phone, request.requested_at AS "requestedAt"
-      ${kabumiAppointmentsEnabled() ? kabumiAppointment : ''}
+      ${introAppointment()}
       ${includeAppointment && appointmentEmail ? ',request.appointment_group_id AS "appointmentGroupId"' : ''}
       ${includeAppointment && appointmentEmail ? `,(SELECT jsonb_build_object(
         'id',old.id,'emailDelivery',CASE WHEN old.cancellation_email_delivery='SENDING'

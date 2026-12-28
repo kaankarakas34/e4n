@@ -58,7 +58,7 @@ async function intro(ownerId: string): Promise<{ jobs: Job[]; more: boolean }> {
   return {
     more: data.next !== null,
     jobs: data.requests.map(row => {
-      const slot = row.kabumiAppointment?.status === 'confirmed' ? row.kabumiAppointment : row.localAppointment;
+      const slot = row.introAppointment?.status === 'confirmed' ? row.introAppointment : row.localAppointment;
       const past = slot ? Date.parse(slot.startsAt) < Date.now() : false;
       return {
         id: 'intro:' + row.id,

@@ -66,7 +66,10 @@ import { installBusinessProfile } from './business-profile.js';
 import { installPaymentProcessing, validRequestKey, paymentFingerprint, paymentReceipt } from './payment-processing.js';
 import { claimOfferPayment, ensureOfferForActivatedMember, installMembershipOffers } from './membership-offers.js';
 import { installKabumiBookingAdmin, installKabumiWebhook } from './kabumi-webhook.js';
-import { installKabumiAccount } from './kabumi-account.js';
+import { installKapsoWebhook } from './kapso.js';
+import { installMetaLeads } from './meta-leads.js';
+import { installIntroBookings } from './intro-bookings.js';
+import { installCrmAdmin } from './crm-admin.js';
 import { installMemberForms } from './member-forms.js';
 import { installMembershipIntroTasks } from './membership-intro-tasks.js';
 import { installMembershipOrientation } from './membership-orientation.js';
@@ -242,6 +245,8 @@ const authLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 20 });
 
 app.use(cors());
 installKabumiWebhook(app, { pool });
+installKapsoWebhook(app, { pool });
+installMetaLeads(app, { pool });
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(retiredGuildRequest);
@@ -2628,7 +2633,8 @@ app.post('/api/payment/pay', async (req, res) => {
 
 installMembershipOffers(app, { pool, authenticateToken, membershipPrices, sendEmail });
 installKabumiBookingAdmin(app, { pool, authenticateToken });
-installKabumiAccount(app, { pool, authenticateToken });
+installIntroBookings(app, { pool, authenticateToken, sendEmail, limiter: createRateLimiter({ windowMs: 60 * 1000, max: 40 }) });
+installCrmAdmin(app, { pool, authenticateToken });
 installMemberForms(app, { pool, authenticateToken, requireActiveAdmin });
 installMembershipIntroTasks(app, { pool, authenticateToken });
 installMembershipOrientation(app, { pool, authenticateToken });

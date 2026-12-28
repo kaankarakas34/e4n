@@ -20,7 +20,7 @@ Object.assign(process.env, {
 const { default: pool } = await import('../src/config/db.js');
 const { applyVersionedSchema } = await import('../src/config/versioned-schema.js');
 const initial = await applyVersionedSchema();
-assert.equal(initial.totalVersions, 54);
+assert.equal(initial.totalVersions, 55);
 assert.deepEqual((await applyVersionedSchema()).applied, []);
 const { default: app } = await import('../src/index.js');
 const server = createServer(app);
@@ -99,12 +99,12 @@ try {
   assert.equal(await count('SELECT count(*)::int AS count FROM public_visitors WHERE lower(email)=$1', [knownEmail]), 0);
   const candidateOffer = await (await get('/membership/offer', candidate)).json();
   assert.equal(candidateOffer.checkoutPaused, true);
-  assert.equal(candidateOffer.introRequest.kabumiAppointment.meetUrl, meetUrl);
-  assert.deepEqual(candidateOffer.introRequest.kabumiAppointment.hosts, ['Sunucu']);
+  assert.equal(candidateOffer.introRequest.introAppointment.meetUrl, meetUrl);
+  assert.deepEqual(candidateOffer.introRequest.introAppointment.hosts, ['Sunucu']);
   const otherOffer = await (await get('/membership/offer', other)).json();
-  assert.equal(otherOffer.introRequest.kabumiAppointment, undefined);
+  assert.equal(otherOffer.introRequest.introAppointment, undefined);
   const card = await (await get('/admin/membership/intro-requests?request=' + request.id, admin)).json();
-  assert.equal(card.requests[0].kabumiAppointment.status, 'confirmed');
+  assert.equal(card.requests[0].introAppointment.status, 'confirmed');
   assert.equal((await get('/admin/kabumi/bookings', candidate)).status, 403);
   assert.equal((await get('/admin/kabumi/bookings', formerAdmin)).status, 403);
 
@@ -121,8 +121,8 @@ try {
   assert.equal((await booking(17)).status, 'cancelled');
   assert.equal((await booking(17)).starts_at.toISOString(), moved[0]);
   const cancelledOffer = await (await get('/membership/offer', candidate)).json();
-  assert.equal(cancelledOffer.introRequest.kabumiAppointment.status, 'cancelled');
-  assert.equal(cancelledOffer.introRequest.kabumiAppointment.meetUrl, null);
+  assert.equal(cancelledOffer.introRequest.introAppointment.status, 'cancelled');
+  assert.equal(cancelledOffer.introRequest.introAppointment.meetUrl, null);
 
   assert.equal((await deliver(snapshot(46, 5000, 'booking.created', leadEmail, 18))).status, 200);
   assert.equal((await booking(18)).crm_id, lead.id);

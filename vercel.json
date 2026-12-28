@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/web-jobs/subscription-reminders",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/web-jobs/crm-reminders",
+      "schedule": "0 7 * * *"
     }
   ],
   "rewrites": [
@@ -60,6 +64,10 @@
     },
     {
       "source": "/auth/sign-up",
+      "destination": "/_app"
+    },
+    {
+      "source": "/gorusme/:token",
       "destination": "/_app"
     },
     {
@@ -171,6 +179,10 @@
       "destination": "/_app"
     },
     {
+      "source": "/my-forms",
+      "destination": "/_app"
+    },
+    {
       "source": "/admin/member-forms",
       "destination": "/_app"
     },
@@ -220,6 +232,10 @@
     },
     {
       "source": "/admin/blogs/:id",
+      "destination": "/_app"
+    },
+    {
+      "source": "/admin/inbox",
       "destination": "/_app"
     },
     {
@@ -444,6 +460,15 @@
       ]
     },
     {
+      "source": "/gorusme/:token",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
       "source": "/ziyaretci-ol",
       "headers": [
         {
@@ -687,7 +712,7 @@
       ]
     },
     {
-      "source": "/membership-history",
+      "source": "/my-forms",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -697,6 +722,15 @@
     },
     {
       "source": "/admin/member-forms",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/membership-history",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -796,6 +830,15 @@
     },
     {
       "source": "/admin/blogs/:id",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/admin/inbox",
       "headers": [
         {
           "key": "X-Robots-Tag",

@@ -54,6 +54,9 @@ try {
     id uuid PRIMARY KEY, role text NOT NULL, account_status text DEFAULT 'ACTIVE', email text, name text, phone text,
     created_at timestamptz DEFAULT '2026-12-01');
     CREATE TABLE groups(id uuid PRIMARY KEY, status text);
+    CREATE TABLE public_visitors(id uuid PRIMARY KEY,email text);
+    CREATE TABLE intro_slots(id uuid PRIMARY KEY,host_id uuid,starts_at timestamptz,ends_at timestamptz,meet_url text);
+    CREATE TABLE intro_bookings(id uuid PRIMARY KEY,slot_id uuid,visitor_id uuid,state text,created_at timestamptz DEFAULT now());
     CREATE TABLE group_members(user_id uuid, group_id uuid, status text, role text);
     CREATE TABLE membership_visit_rights(user_id uuid);
     CREATE TABLE membership_intro_requests(id uuid PRIMARY KEY, user_id uuid REFERENCES users(id), requested_at timestamptz DEFAULT now());

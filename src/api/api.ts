@@ -307,16 +307,16 @@ export type OrientationProgramAdmin = {
 };
 export type MembershipOfferState = { mode: 'legacy' } | {
   mode: 'offer'; offer: MembershipOffer | null; visitRight: MembershipVisitRight | null; offerClosed?: true; checkoutPaused?: true;
-  introRequest?: { requestedAt: string | null; localAppointment?: IntroAppointmentSlot; kabumiAppointment?: CandidateAppointment };
+  introRequest?: { requestedAt: string | null; localAppointment?: IntroAppointmentSlot; introAppointment?: CandidateAppointment };
   blockedPayment?: MembershipPaymentSummary;
   pendingPayment?: PendingMembershipPayment;
   failedInvoiceId?: string;
 };
 type IntroAppointmentSlot = { startsAt: string; endsAt: string };
-export type KabumiIntroAppointment = IntroAppointmentSlot & { status: 'confirmed' | 'cancelled'; meetUrl: string | null };
+export type BookedIntroAppointment = IntroAppointmentSlot & { status: 'confirmed' | 'cancelled'; meetUrl: string | null };
 // Adaya yalnız görüşeceği kişilerin adı gider; yönetim listesinde e-posta da vardır.
-type CandidateAppointment = KabumiIntroAppointment & { hosts?: string[] };
-export type KabumiBooking = KabumiIntroAppointment & {
+type CandidateAppointment = BookedIntroAppointment & { hosts?: string[] };
+export type KabumiBooking = BookedIntroAppointment & {
   id: string; guestName: string; guestEmail: string; guestPhone: string; guestNote: string;
   meetingType: string; hosts: Array<{ name: string; email: string }>; userId: string | null; crmId: string | null;
 };
@@ -334,7 +334,7 @@ type MembershipIntroQueueEntry = {
   id: string; userId?: string; name: string; email: string; phone?: string | null; requestedAt: string; localAppointment?: LocalIntroAppointment | null;
   appointmentStatus?: LocalIntroAppointmentStatus; appointmentGroupId?: string | null;
   lastCancellation?: IntroAppointmentCancellation | null;
-  kabumiAppointment?: KabumiIntroAppointment | null;
+  introAppointment?: BookedIntroAppointment | null;
 };
 export type MembershipIntroQueue = { enabled: false } | {
   enabled: true; requests: MembershipIntroQueueEntry[]; next: string | null;
@@ -371,7 +371,7 @@ function validIntroQueueEntry(value: unknown): value is MembershipIntroQueueEntr
   return uuid(row.id) && typeof row.name === 'string' && typeof row.email === 'string' && validTimestamp(row.requestedAt)
     && (row.phone == null || typeof row.phone === 'string')
     && (row.localAppointment == null || validLocalIntroAppointment(row.localAppointment))
-    && (row.kabumiAppointment == null || validKabumiIntroAppointment(row.kabumiAppointment))
+    && (row.introAppointment == null || validBookedIntroAppointment(row.introAppointment))
     && (row.appointmentGroupId == null || uuid(row.appointmentGroupId))
     && (row.lastCancellation == null || (validIntroAppointmentSlot(row.lastCancellation)
       && 'id' in row.lastCancellation && uuid(row.lastCancellation.id)
@@ -380,9 +380,9 @@ function validIntroQueueEntry(value: unknown): value is MembershipIntroQueueEntr
     && (row.appointmentStatus === undefined || row.appointmentStatus === 'UNPLANNED'
       || row.appointmentStatus === 'HELD' || row.appointmentStatus === 'SCHEDULED');
 }
-function validKabumiIntroAppointment(value: unknown): value is KabumiIntroAppointment {
+function validBookedIntroAppointment(value: unknown): value is BookedIntroAppointment {
   if (!validIntroAppointmentSlot(value)) return false;
-  const appointment = value as KabumiIntroAppointment;
+  const appointment = value as BookedIntroAppointment;
   return (appointment.status === 'confirmed' || appointment.status === 'cancelled')
     && (appointment.meetUrl === null ||
       (appointment.status === 'confirmed' && typeof appointment.meetUrl === 'string'
@@ -424,7 +424,7 @@ const validMeetingRow = (row: any) => row && typeof row === 'object' && !Array.i
 const BASE_URL = import.meta.env.PROD ? '/api' : 'http://localhost:4005/api';
 
 
-async function request(path: string, options?: RequestInit, binary = false, expectedOwner?:string) {
+export async function request(path: string, options?: RequestInit, binary = false, expectedOwner?:string) {
   // Get token from localStorage (zustand persist stores it there)
   const authStorage = localStorage.getItem('auth-storage');
   let token = null;
@@ -783,18 +783,18 @@ export const api = {
     if (data.offer === null) {
       const intro = data.introRequest;
       const localAppointment = intro?.localAppointment;
-      const kabumiAppointment = intro?.kabumiAppointment;
+      const introAppointment = intro?.introAppointment;
       if (localAppointment !== undefined && (!validTimestamp(intro.requestedAt) || !validIntroAppointmentSlot(localAppointment))) {
         throw new Error('Tanışma randevusu doğrulanamadı.');
       }
-      if (kabumiAppointment !== undefined && (!validTimestamp(intro.requestedAt) || !validKabumiIntroAppointment(kabumiAppointment))) {
-        throw new Error('Kabumi randevusu doğrulanamadı.');
+      if (introAppointment !== undefined && (!validTimestamp(intro.requestedAt) || !validBookedIntroAppointment(introAppointment))) {
+        throw new Error('Tanışma randevusu doğrulanamadı.');
       }
       return { mode: 'offer', offer: null, visitRight, ...paymentState, ...checkoutState,
         ...(intro && (intro.requestedAt === null || validTimestamp(intro.requestedAt))
           ? { introRequest: { requestedAt: intro.requestedAt, ...(localAppointment
             ? { localAppointment: { startsAt: localAppointment.startsAt, endsAt: localAppointment.endsAt } } : {}),
-            ...(kabumiAppointment ? { kabumiAppointment } : {}) } } : {}),
+            ...(introAppointment ? { introAppointment } : {}) } } : {}),
         ...(data.offerClosed === true ? { offerClosed: true } : {}) };
     }
     const offer = data.offer;
@@ -1772,12 +1772,6 @@ export const api = {
   },
   async placeCandidateAsMember(userId: string, groupId: string, plan: string) {
     return await request(`/admin/membership/candidates/${encodeURIComponent(userId)}/place-member`, { method: 'POST', body: JSON.stringify({ groupId, plan }) });
-  },
-  async getKabumiAccount(): Promise<{ enabled: boolean; eligible?: boolean; status?: 'none' | 'account' | 'calendar' | 'unknown'; kabumiUrl?: string }> {
-    return await request('/me/kabumi');
-  },
-  async createKabumiLink(): Promise<{ url: string }> {
-    return await request('/me/kabumi/link', { method: 'POST' });
   },
   async getKabumiBookings(before?: string): Promise<KabumiBookingPage> {
     return await request('/admin/kabumi/bookings' + (before ? '?before=' + encodeURIComponent(before) : ''));

@@ -1,6 +1,6 @@
 import { Marquee, Reveal } from '../shared/motion';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { api, type MembershipOfferState } from '../api/api';
 import { Button } from '../shared/Button';
 import { MembershipIntroTasks } from './MembershipIntroTasks';
@@ -10,6 +10,8 @@ import { membershipEntryReferral } from '../utils/membershipEntry';
 import { introPending } from '../utils/introGate';
 import { CandidateDiscovery } from './CandidateDiscovery';
 import { useAuthStore } from '../stores/authStore';
+import { introApi } from '../api/intro';
+import { IntroCalendar } from './IntroCalendar';
 
 type CandidateOffer = Extract<MembershipOfferState, { mode: 'offer' }>;
 const visitDate = new Intl.DateTimeFormat('tr-TR', {
@@ -51,11 +53,11 @@ function nextStep({ offer, visitRight, offerClosed, introRequest, blockedPayment
     detail: 'Grup başkanı yeni bir teklif gönderirse üyelik ekranınızda görünecek.',
     action: 'Üyelik durumunu aç',
   };
-  if (!visitRight && introRequest?.kabumiAppointment) {
-    const appointment = introRequest.kabumiAppointment;
+  if (!visitRight && introRequest?.introAppointment) {
+    const appointment = introRequest.introAppointment;
     if (appointment.status === 'cancelled') return {
       title: 'Tanışma randevunuz iptal edildi',
-      detail: 'Kabumi bağlantısından yeniden tarih seçebilirsiniz.',
+      detail: 'Aşağıdan yeni bir gün ve saat seçebilirsiniz.',
     };
     if (Date.parse(appointment.endsAt) <= Date.now()) return {
       title: 'Tanışma görüşmenizin saati geçti',
@@ -115,29 +117,13 @@ export function CandidateDashboard({ name, state, onRefresh }: {
   const group = state.blockedPayment?.groupName ?? state.pendingPayment?.groupName ?? state.offer?.group_name ?? state.visitRight?.group_name;
   const locked = introPending(state);
   const email = useAuthStore(store => store.user?.email);
-  const appointment = state.introRequest?.kabumiAppointment;
+  const appointment = state.introRequest?.introAppointment;
   const past = appointment?.status === 'confirmed' && Date.parse(appointment.endsAt) <= Date.now();
   const booked = appointment?.status === 'confirmed' && !past;
-  const [calendar, setCalendar] = useState(false);
-  const frame = useRef<HTMLIFrameElement>(null);
-  const [height, setHeight] = useState(640);
-  const refresh = useRef(onRefresh);
-  refresh.current = onRefresh;
-  // Takvim kendi yüksekliğini bildirir; çerçeve ona göre uzar, içinde ayrıca kaydırma olmaz.
-  useEffect(() => {
-    const resize = (event: MessageEvent) => {
-      if (event.origin !== 'https://kabumi.co' || event.source !== frame.current?.contentWindow) return;
-      // Randevu alınır alınmaz ekran kendiliğinden yenilenir.
-      if (event.data?.kabumiBooked === true) refresh.current();
-      const next = event.data?.kabumiHeight;
-      if (typeof next === 'number' && next > 0) setHeight(next);
-    };
-    window.addEventListener('message', resize);
-    return () => window.removeEventListener('message', resize);
-  }, []);
+  const [token, setToken] = useState('');
 
   // Takvimi açarken tanışma isteği de kaydedilir: yönetim adayı listesinde görür,
-  // Kabumi'den gelen randevu aynı e-posta ile bu isteğe bağlanır.
+  // seçilen saat aynı e-posta ile bu isteğe bağlanır.
   async function openCalendar() {
     setBusy(true);
     setError(false);
@@ -145,16 +131,13 @@ export function CandidateDashboard({ name, state, onRefresh }: {
       if (state.introRequest?.requestedAt === null) {
         await api.requestMembershipIntroduction(membershipEntryReferral(searchParams));
       }
-      setCalendar(true);
+      setToken((await introApi.myLink()).token);
     } catch {
       setError(true);
     } finally {
       setBusy(false);
     }
   }
-  // Ad ve e-posta adresin # kısmında gider; bu kısım sunucu kayıtlarına düşmez.
-  const calendarUrl = 'https://kabumi.co/e4n#' + new URLSearchParams({ ad: name, eposta: email ?? '' }).toString();
-
   return <div className="min-h-screen text-e4n-white"><main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 sm:py-12">
     <header className="relative overflow-hidden py-2">
       <img src="/brand/hero.svg" alt="" aria-hidden="true" className="pointer-events-none absolute right-0 top-0 hidden h-full w-auto md:block" />
@@ -175,25 +158,17 @@ export function CandidateDashboard({ name, state, onRefresh }: {
           {step.action && <Link className="inline-flex min-h-10 items-center font-semibold underline decoration-e4n-red decoration-2 underline-offset-4" to="/membership">
             {step.action}
           </Link>}
-          {locked && !booked && !calendar && <Button variant="brand" disabled={busy} onClick={openCalendar}>
-            {busy ? 'Takvim açılıyor…' : past ? 'Yeni saat seç' : 'Tanışma saatini seç'}
+          {locked && !token && <Button variant="brand" disabled={busy} onClick={openCalendar}>
+            {busy ? 'Takvim açılıyor…' : booked ? 'Saati değiştir veya iptal et' : past ? 'Yeni saat seç' : 'Tanışma saatini seç'}
           </Button>}
           {locked && booked && <p className="text-sm text-e4n-muted">
             Randevu bilgileri {email} adresine e-posta ile gönderilir; gelmediyse spam (gereksiz) klasörünü kontrol ediniz.
-            Takvime eklemek, saati değiştirmek veya iptal etmek için o e-postayı kullanın.
           </p>}
           {error && <p role="alert" className="text-sm font-semibold">Takvim açılamadı. Durumu yenileyip tekrar deneyin.</p>}
         </div>
         <Button variant="quiet" disabled={busy} onClick={onRefresh}>Durumu yenile</Button>
       </div>
-      {locked && calendar && !booked && <div className="-mx-5 mt-5 sm:mx-0">
-        <iframe ref={frame} src={calendarUrl} title="Tanışma görüşmesi takvimi" style={{ height }}
-          className="block w-full border-0 bg-white sm:rounded-xl" />
-        <p className="mt-2 px-5 text-sm text-e4n-muted sm:px-0">
-          Randevunuz bu ekranda görünmezse “Durumu yenile”ye basın. Takvim görünmüyorsa{' '}
-          <a className="font-semibold underline" href={calendarUrl} target="_blank" rel="noreferrer">yeni sekmede açın</a>.
-        </p>
-      </div>}
+      {locked && token && <div className="mt-6 border-t border-e4n-border pt-6"><IntroCalendar token={token} onChange={onRefresh} /></div>}
     </section>
     <MembershipVisitTasks />
     <MembershipIntroTasks />

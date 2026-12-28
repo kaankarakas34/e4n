@@ -3,7 +3,8 @@ import {referralTransport} from './api';
 export const jobLabels:Record<string,string>={
   'event-completion':'Etkinlik Tamamlama',
   'subscription-reminders':'Üyelik Hatırlatması',
-  'champion-calculation':'Champion Hesaplama'
+  'champion-calculation':'Champion Hesaplama',
+  'crm-reminders':'Aday Hatırlatmaları'
 };
 
 export interface JobRun {

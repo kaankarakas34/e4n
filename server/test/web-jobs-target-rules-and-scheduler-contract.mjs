@@ -97,7 +97,7 @@ async function main() {
   assert.equal(tablesCount, 50, 'Table invariant must remain 50 application tables');
 
   const { runAuditedWebJob, jobNames, manualJobs } = await import('../src/web-job-operations.js');
-  assert.deepEqual(jobNames, ['event-completion', 'subscription-reminders', 'champion-calculation']);
+  assert.deepEqual(jobNames, ['event-completion', 'subscription-reminders', 'champion-calculation', 'crm-reminders']);
   assert.deepEqual(manualJobs, ['event-completion', 'subscription-reminders']);
 
   const [adminId, memberId, overdueId, pastEventId] = Array.from({ length: 4 }, () => randomUUID());
@@ -284,7 +284,7 @@ async function main() {
   const vercelJsonPath = path.join(repoRoot, 'vercel.json');
   const vercelConfig = JSON.parse(readFileSync(vercelJsonPath, 'utf8'));
   assert.ok(Array.isArray(vercelConfig.crons), 'vercel.json must define crons array');
-  assert.equal(vercelConfig.crons.length, 2, 'vercel.json must define exactly 2 external scheduled jobs');
+  assert.equal(vercelConfig.crons.length, 3, 'vercel.json must define exactly 3 external scheduled jobs');
   const configuredPaths = vercelConfig.crons.map(c => c.path);
   assert.ok(configuredPaths.includes('/api/cron/web-jobs/event-completion'));
   assert.ok(configuredPaths.includes('/api/cron/web-jobs/subscription-reminders'));

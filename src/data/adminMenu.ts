@@ -7,7 +7,7 @@ export const adminMenu = [
     { title: 'Üyelik Süreci', icon: UserPlus, to: '/admin/membership-journey', description: 'Adaylar, tanışma, grup ziyareti, teklif, ödeme ve Yeni Üye görevleri.' },
     { title: 'Üye Yönetimi', icon: Users, to: '/admin/members', description: 'Üye profillerini ve rollerini düzenleyin.' },
     { title: 'Ziyaretçi ve Eğitim Kayıtları', icon: UserPlus, to: '/admin/visitors', description: 'Etkinlik katılımları, eğitim ve eski ziyaretçi kayıtları.' },
-    { title: 'CRM Kayıtları', icon: FolderKanban, to: '/admin/crm', description: 'İletişim, pazarlama ve geçmiş başvurular.' },
+    { title: 'CRM ve Görüşmeler', icon: FolderKanban, to: '/admin/crm', description: 'Reklam başvuruları, adaylar ve görüşme takvimi.' },
     { title: 'Üye Formları', icon: ClipboardList, to: '/admin/member-forms', description: 'Üyelerin parça parça dolduracağı şirket formları ve yanıtları.' },
     { title: 'Meslek Grupları', icon: Briefcase, to: '/admin/professions', description: 'Meslekleri ve sektörleri düzenleyin.' },
   ] },

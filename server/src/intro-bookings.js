@@ -60,9 +60,11 @@ function calendarFile(booking, cancelled) {
 async function tellWhatsapp(pool, booking, time, cancelled, onlyHost) {
   if (!kapsoConnected()) return;
   const { KAPSO_BOOKED_TEMPLATE: booked, KAPSO_HOST_TEMPLATE: host } = process.env;
+  // Google linki geciktiyse aday onu görüşme sayfasında bulur.
+  const meet = booking.meetUrl || siteUrl() + '/gorusme/' + booking.token;
   await Promise.all([
     booked && !cancelled && !onlyHost && deliver(pool, { id: booking.visitorId, name: booking.name, phone: booking.phone }, {
-      kind: 'BOOKED', message: templateMessage(booked, [time], booking.token), body: 'Görüşme onayı: ' + time }),
+      kind: 'BOOKED', message: templateMessage(booked, [time, meet], booking.token), body: 'Görüşme onayı: ' + time + ' · ' + meet }),
     host && booking.hostPhone && deliver(pool, { id: booking.visitorId, name: booking.host, phone: booking.hostPhone }, {
       kind: 'HOST', message: templateMessage(host, [firstName(booking.host), cancelled ? 'iptal edildi' : 'planlandı', booking.name, time]),
       body: booking.host + ' için: görüşme ' + (cancelled ? 'iptal edildi: ' : 'planlandı: ') + time }),

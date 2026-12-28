@@ -189,6 +189,8 @@ try {
   const first = await book(ayse, ten);
   assert.equal(first.status, 201); assert.equal(first.data.booking.host, 'Sena'); assert.equal(first.data.booking.meetUrl, meet(2));
   assert.deepEqual(sent.map(item => [item.template.name, item.to]).sort(), [['onay', '905550000001'], ['sorumlu', '905550000102']]);
+  const confirmation = sent.find(item => item.template.name === 'onay').template.components[0].parameters;
+  assert.equal(confirmation.length, 2); assert.equal(confirmation[1].text, meet(2));
   const toHost = sent.find(item => item.template.name === 'sorumlu').template.components;
   assert.equal(toHost.length, 1); assert.deepEqual(toHost[0].parameters.slice(0, 3).map(item => item.text), ['Sena', 'planlandı', 'Ayse']);
   assert.equal((await book(ayse, ten)).status, 201); assert.equal(sent.length, 2);

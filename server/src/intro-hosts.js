@@ -15,8 +15,8 @@ const answer = (res, error) => {
   return res.status(503).json({ error: 'İşlem tamamlanamadı. Lütfen tekrar deneyin.' });
 };
 
-/** Kişinin saatleri adaya ancak takvimi bağlı, çalışır ve son bir günde okunmuşsa gösterilir. */
-export const hostReady = `h.removed_at IS NULL AND h.connected_at IS NOT NULL AND h.broken_at IS NULL AND h.busy_at>now()-interval '24 hours'`;
+/** Kişinin saatleri adaya ancak bilgileri yazılmış, takvimi bağlı, çalışır ve son bir günde okunmuşsa gösterilir. */
+export const hostReady = `h.removed_at IS NULL AND h.meet_url<>'' AND h.connected_at IS NOT NULL AND h.broken_at IS NULL AND h.busy_at>now()-interval '24 hours'`;
 export const hostFree = `NOT h.busy && tstzrange(s.starts_at,s.ends_at)`;
 const literal = busy => '{' + busy.map(([start, end]) => '[' + start.toISOString() + ',' + end.toISOString() + ')').join() + '}';
 const span = () => [new Date(), new Date(Date.now() + 61 * 86400000)];
@@ -40,7 +40,7 @@ export async function refreshHosts(pool, { ids = null, maxAge = 300 } = {}) {
 
 export async function listHosts(pool) {
   const { rows } = await pool.query(`SELECT h.id,h.name,h.email,h.phone,h.meet_url AS "meetUrl",h.provider,h.busy_at AS "readAt",
-      CASE WHEN h.connected_at IS NULL THEN 'INVITED' WHEN h.broken_at IS NOT NULL OR h.busy_at<now()-interval '24 hours' THEN 'BROKEN' ELSE 'CONNECTED' END AS state
+      CASE WHEN h.connected_at IS NULL OR h.meet_url='' THEN 'INVITED' WHEN h.broken_at IS NOT NULL OR h.busy_at<now()-interval '24 hours' THEN 'BROKEN' ELSE 'CONNECTED' END AS state
     FROM intro_hosts h WHERE h.removed_at IS NULL ORDER BY coalesce(nullif(h.name,''),h.email),h.id`);
   return rows;
 }
@@ -116,7 +116,6 @@ export function installIntroHosts(app, { pool, authenticateToken, limiter }) {
     if (!host) throw fail(404, 'NOT_FOUND', 'Bu bağlantı geçerli değil veya süresi dolmuş. E4N ekibinden yeni bağlantı isteyin.');
     return host;
   };
-  const ready = host => { if (!host.meet_url) throw fail(409, 'DETAILS_MISSING', 'Önce bilgilerinizi kaydedin.'); };
   const page = host => ({ name: host.name, phone: host.phone, meetUrl: host.meet_url, provider: host.broken_at ? null : host.provider, google: oauthReady('google'), outlook: oauthReady('outlook') });
   async function connect(host, provider, secret) {
     const result = await readBusy(provider, secret, ...span());
@@ -132,15 +131,14 @@ export function installIntroHosts(app, { pool, authenticateToken, limiter }) {
   app.post('/api/takvim-bagla/:token/details', limiter, open(async (req, res) => {
     const host = await invited(req.params.token), own = details(req.body);
     if (!own.phone) throw fail(400, 'PHONE_INVALID', 'WhatsApp numaranızı yazın.');
-    // Takvim bağlandıktan sonra bilgileri yönetici düzeltir; açılmış saatler Meet linkini taşır.
-    const { rowCount } = await pool.query('UPDATE intro_hosts SET name=$2,phone=$3,meet_url=$4 WHERE id=$1 AND removed_at IS NULL AND connected_at IS NULL',
+    // Kişi önce takvimini bağlar, sonra bilgilerini yazar. İkisi de tamamsa bilgileri yönetici düzeltir; açılmış saatler Meet linkini taşır.
+    const { rowCount } = await pool.query('UPDATE intro_hosts SET name=$2,phone=$3,meet_url=$4 WHERE id=$1 AND removed_at IS NULL AND (connected_at IS NULL OR meet_url=\'\')',
       [host.id, own.name, own.phone, own.meetUrl]);
     if (!rowCount) throw fail(409, 'ALREADY_CONNECTED', 'Takviminiz bağlı. Bilgi değişikliği için E4N ekibine yazın.');
     return res.json(page(await invited(req.params.token)));
   }));
   app.post('/api/takvim-bagla/:token/link', limiter, open(async (req, res) => {
     const host = await invited(req.params.token), link = calendarLink(req.body?.url);
-    ready(host);
     if (!link) throw fail(400, 'LINK_INVALID', 'Google, Outlook, iCloud, Yahoo veya Zoho takviminizin gizli iCal (.ics) adresini yapıştırın.');
     try { await connect(host, 'link', link); } catch (error) {
       if (!error.code?.startsWith?.('LINK_') && error.name !== 'TimeoutError') throw error;
@@ -159,7 +157,6 @@ export function installIntroHosts(app, { pool, authenticateToken, limiter }) {
   const cookieOptions = () => ({ httpOnly: true, sameSite: 'lax', secure: siteUrl().startsWith('https:'), path: '/api/takvim-donus' });
   app.get('/api/takvim-bagla/:token/:provider', limiter, open(async (req, res) => {
     const { token, provider } = req.params, host = await invited(token);
-    ready(host);
     if (!oauthReady(provider)) throw fail(404, 'NOT_CONFIGURED', 'Bu takvim bağlantısı henüz açık değil.');
     const state = randomBytes(18).toString('base64url');
     res.cookie(cookie, state + '.' + token, { ...cookieOptions(), maxAge: 10 * 60000 });

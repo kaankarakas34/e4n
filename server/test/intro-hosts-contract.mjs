@@ -107,11 +107,15 @@ try {
   assert.equal((await call('POST', '/admin/intro/slots', hostSlots, admin)).status, 400);
   assert.equal((await call('PUT', '/admin/intro/hosts/' + mert, { name: '', email: 'mert@example.invalid', phone: '', meetUrl: '' }, admin)).status, 200);
   const mertToken = await invite(mert, 'm'), senaToken = await invite(sena, 's');
-  // Bilgiler yazılmadan takvim bağlanmaz
-  assert.equal((await call('GET', `/takvim-bagla/${mertToken}/google`)).status, 409);
-  assert.equal((await call('POST', `/takvim-bagla/${mertToken}/link`, { url: 'https://calendar.google.com/gizli.ics' })).status, 409);
+  // Önce takvim bağlanır; bilgiler yazılana kadar kişi onaylı sayılmaz
+  assert.equal((await call('GET', `/takvim-bagla/${mertToken}/google`)).status, 302);
+  assert.equal((await call('POST', `/takvim-bagla/${mertToken}/link`, { url: 'https://calendar.google.com/gizli.ics' })).data.provider, 'link');
+  assert.equal(await hostState(mert), 'INVITED');
+  assert.equal((await call('POST', '/admin/intro/slots', hostSlots, admin)).status, 400);
   for (const wrong of [{ name: '' }, { phone: '' }, { phone: '123' }, { meetUrl: 'https://example.invalid' }]) assert.equal((await call('POST', `/takvim-bagla/${mertToken}/details`, { ...person('Mert', 1, '05550000101'), ...wrong })).status, 400);
   assert.equal((await call('POST', `/takvim-bagla/${mertToken}/details`, person('Mert', 1, '0555 000 01 01'))).data.meetUrl, meet(1));
+  assert.equal(await hostState(mert), 'CONNECTED');
+  assert.equal((await call('POST', `/takvim-bagla/${mertToken}/disconnect`, {})).data.provider, null);
   assert.equal((await call('POST', `/takvim-bagla/${senaToken}/details`, person('Sena', 2, '05550000102'))).status, 200);
   assert.equal((await call('PUT', '/admin/intro/hosts/' + mert, { name: '', email: 'mert@example.invalid', phone: '', meetUrl: '' }, admin)).status, 400);
   assert.equal((await call('POST', '/admin/intro/slots', hostSlots, admin)).data.created, 4);

@@ -8,6 +8,7 @@ import { CrmImport } from '../components/crm/CrmImport';
 import { IntroCalendarAdmin } from '../components/crm/IntroCalendarAdmin';
 import { LeadDrawer } from '../components/crm/LeadDrawer';
 import { TodayList } from '../components/crm/TodayList';
+import { WelcomeSend } from '../components/crm/WelcomeSend';
 import { todayKind } from '../components/crm/today';
 import { baseStages, cityOf, closedStages, dateTime, field, seatText, search, sourceLabel, whatsappLabels, whatsappTone, type Stage } from '../components/crm/crmShared';
 import { Button } from '../shared/Button';
@@ -125,6 +126,8 @@ export function AdminCRM() {
           await load();
         }}>Yeniden dene</Button></div>}
       {message && <p role="status" className="mt-4 rounded-md bg-slate-200 p-3 text-sm font-medium">{message}</p>}
+
+      {data && <WelcomeSend data={data} onDone={load} />}
 
       <div className="mt-6">
         {data && ['today', 'leads'].includes(view) && <label className="mb-4 flex w-fit items-center gap-2 text-sm font-medium">Sorumlu

@@ -12,26 +12,26 @@ export function sameDigest(secret, raw, given) {
 }
 
 const language = () => ({ code: env().KAPSO_TEMPLATE_LANGUAGE || 'tr' });
-const firstName = name => String(name).trim().split(/\s+/)[0] || 'Merhaba';
+export const firstName = name => String(name).trim().split(/\s+/)[0] || 'Merhaba';
 const button = token => ({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: token }] });
 export const kapsoConnected = () => Boolean(env().KAPSO_API_KEY && env().KAPSO_PHONE_NUMBER_ID);
 
-// Şablon: gövdede {{1}} = ad; ilk düğme https://www.event4network.com/gorusme/{{1}}.
+// Şablonun gövdesi sabittir: adaylar formda adını yazmayabildiği için mesajlarda ad kullanılmaz. İlk düğme https://www.event4network.com/gorusme/{{1}}.
 // KAPSO_WELCOME_VIDEO_URL doluysa şablonun başlığı video olmalı (herkese açık MP4 adresi).
-export function welcomeTemplate(name, token) {
+export function welcomeTemplate(token) {
   const video = env().KAPSO_WELCOME_VIDEO_URL;
   return {
     name: env().KAPSO_WELCOME_TEMPLATE, language: language(),
     components: [
       ...(video ? [{ type: 'header', parameters: [{ type: 'video', video: { link: video } }] }] : []),
-      { type: 'body', parameters: [{ type: 'text', text: firstName(name) }] }, button(token),
+      button(token),
     ],
   };
 }
 
-/** Gövdede {{1}} = ad, ardından values. token varsa ilk düğme takvim bağlantısıdır. */
-export const templateMessage = (template, values, token) => lead => ({ type: 'template', template: { name: template, language: language(), components: [
-  { type: 'body', parameters: [firstName(lead.name), ...values].map(text => ({ type: 'text', text })) }, ...(token ? [button(token)] : [])] } });
+/** Gövdedeki {{1}}, {{2}}… sırayla values. token varsa ilk düğme takvim bağlantısıdır. */
+export const templateMessage = (template, values, token) => () => ({ type: 'template', template: { name: template, language: language(), components: [
+  ...(values.length ? [{ type: 'body', parameters: values.map(text => ({ type: 'text', text })) }] : []), ...(token ? [button(token)] : [])] } });
 
 /** Mesajı önce kaydeder, sonra gönderir. Yanıt alınamazsa UNKNOWN kalır ve kendiliğinden yinelenmez. */
 export async function deliver(pool, lead, { kind, message, body, actorId = null, requestId = null, fetchImpl = fetch }) {
@@ -78,7 +78,7 @@ export async function sendWelcome(pool, visitorId, { manual = false, actorId = n
   if (!claimed) return { code: 'ALREADY_SENT' };
   const token = await bookingToken(pool, visitorId);
   const { state, reason } = await deliver(pool, lead, { kind: 'WELCOME', body: 'Tanıtım mesajı ve takvim linki', actorId, fetchImpl,
-    message: () => ({ type: 'template', template: welcomeTemplate(lead.name, token) }) });
+    message: () => ({ type: 'template', template: welcomeTemplate(token) }) });
   await pool.query(`UPDATE public_visitors SET whatsapp_state=CASE WHEN whatsapp_state='SENDING' THEN $2 ELSE whatsapp_state END,
     status=CASE WHEN $2='SENT' AND status='PENDING' THEN 'CONTACTED' ELSE status END WHERE id=$1`, [visitorId, state]);
   await logEvent(pool, visitorId, 'WHATSAPP_' + state, reason, actorId);

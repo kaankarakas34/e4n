@@ -1,5 +1,5 @@
 import { bookingToken } from './crm-store.js';
-import { deliver, kapsoConnected, templateMessage } from './kapso.js';
+import { deliver, firstName, kapsoConnected, templateMessage } from './kapso.js';
 import { leadArea } from './service-area.js';
 
 const when = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', weekday: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' });
@@ -46,7 +46,7 @@ export async function runCrmReminders(pool, { fetchImpl = fetch, budgetMs = 6000
       if (!rowCount) return;
       totals.claimed++;
       const time = when.format(host.starts_at);
-      const { state } = await deliver(pool, host, { kind: 'HOST', fetchImpl, message: templateMessage(process.env.KAPSO_HOST_TEMPLATE, ['yaklaşıyor', host.visitor, time]), body: host.name + ' için: görüşme hatırlatması: ' + time });
+      const { state } = await deliver(pool, host, { kind: 'HOST', fetchImpl, message: templateMessage(process.env.KAPSO_HOST_TEMPLATE, [firstName(host.name), 'yaklaşıyor', host.visitor, time]), body: host.name + ' için: görüşme hatırlatması: ' + time });
       if (state === 'SENT') totals.processed++;
     });
   }

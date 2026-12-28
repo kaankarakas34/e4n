@@ -76,7 +76,7 @@ export const crmApi = {
   seats: (id: string): Promise<{ groups: SeatGroup[] | null }> => request(lead(id) + '/seats'),
   messages: (id: string): Promise<{ messages: CrmMessage[]; replyUntil: string | null }> => request(lead(id) + '/messages'),
   reply: (id: string, text: string, requestId: string): Promise<{ state: string; reason?: string }> => send('POST', lead(id) + '/messages', { text, requestId }),
-  whatsapp: (id: string): Promise<{ code: string; reason?: string }> => send('POST', lead(id) + '/whatsapp'),
+  whatsapp: (id: string, once = false): Promise<{ code: string; reason?: string }> => send('POST', lead(id) + '/whatsapp', { once }),
   link: (id: string): Promise<{ url: string }> => send('POST', lead(id) + '/link'),
   importLeads: (source: string, rows: ImportRow[]): Promise<ImportResult> => send('POST', '/admin/crm/import', { source, rows }),
   retryMeta: (): Promise<{ saved: number; failed: number }> => send('POST', '/admin/crm/meta/retry'),

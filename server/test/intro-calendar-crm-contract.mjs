@@ -99,8 +99,9 @@ try {
   assert.equal(lead.name, 'Ayşe'); assert.equal(lead.profession, 'Mali müşavir'); assert.equal(lead.form_data.city, 'Kadıkoy');
   assert.equal(lead.form_data.own_business, 'evet'); assert.equal(lead.status, 'CONTACTED'); assert.equal(lead.whatsapp_state, 'SENT');
   assert.equal(sent.length, 1); assert.equal(sent[0].to, '905550000001');
-  assert.deepEqual(sent[0].template.components.map(item => item.type), ['header', 'body', 'button']);
-  assert.equal(sent[0].template.components[2].parameters[0].text, lead.booking_token);
+  assert.deepEqual(sent[0].template.components.map(item => item.type), ['header', 'button']);
+  assert.equal(sent[0].template.components[1].parameters[0].text, lead.booking_token);
+  assert.ok(!JSON.stringify(sent[0].template).includes(lead.name.split(' ')[0]));
 
   // Hizmet alanı dışı ve belirsiz şehir: mesaj yok
   addLead(2, { phone: '+905550000002', city: 'Bursa' }); addLead(3, { phone: '+905550000003', city: '' });
@@ -243,6 +244,18 @@ try {
   assert.equal((await upload({ source: 'web', rows })).status, 400); assert.equal((await upload({ source: 'meta_import', rows: [] })).status, 400);
   assert.equal((await call('POST', '/admin/crm/import', file, member)).status, 403);
 
+  // Toplu tanıtım: takvim boşken gitmez, aynı kişiye aynı anda iki istekle bile bir kez gider
+  const [fresh] = await named('Dosya 80'), bulk = () => call('POST', `/admin/crm/leads/${fresh.id}/whatsapp`, { once: true }, admin);
+  assert.equal(fresh.whatsapp_state, null);
+  const { rows: closedNow } = await pool.query('UPDATE intro_slots SET closed_at=now() WHERE closed_at IS NULL RETURNING id');
+  const noSlots = await bulk();
+  assert.equal(noSlots.status, 409); assert.equal(noSlots.data.code, 'NO_SLOTS'); assert.equal(sent.length, sentBefore);
+  await pool.query('UPDATE intro_slots SET closed_at=NULL WHERE id=ANY($1)', [closedNow.map(item => item.id)]);
+  const both = await Promise.all([bulk(), bulk()]);
+  assert.deepEqual(both.map(item => item.data.code).sort(), ['ALREADY_SENT', 'SENT']);
+  assert.equal((await bulk()).data.code, 'ALREADY_SENT'); assert.equal(sent.length, sentBefore + 1);
+  assert.equal((await call('POST', `/admin/crm/leads/${fresh.id}/whatsapp`, { once: true }, member)).status, 403);
+
   // Seçilmeyen formların başvuruları alınmaz
   process.env.META_FORM_IDS = '850509851184981';
   assert.equal(await notifyMeta([70]), 200);
@@ -267,7 +280,8 @@ try {
   await Promise.all([runCrmReminders(pool), runCrmReminders(pool)]);
   const reminders = sent.slice(already);
   assert.deepEqual(reminders.map(item => [item.template.name, item.to]).sort(), [['e4n_hatirlatma', '905550000009'], ['e4n_saat', '905550000007']]);
-  assert.equal(reminders.find(item => item.template.name === 'e4n_hatirlatma').template.components[0].parameters.length, 2);
+  assert.equal(reminders.find(item => item.template.name === 'e4n_hatirlatma').template.components[0].parameters.length, 1);
+  assert.deepEqual(reminders.find(item => item.template.name === 'e4n_saat').template.components.map(item => item.type), ['button']);
   assert.equal((await byMeta(7)).whatsapp_state, 'SENT');
   assert.equal((await runCrmReminders(pool)).claimed, 0);
   // Hatırlatmanın hatası tanıtım mesajının durumunu değiştirmez

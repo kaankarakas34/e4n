@@ -6,11 +6,13 @@ import { readSeats } from './crm-seats.js';
 import { metaReady, processLead } from './meta-leads.js';
 import { leadArea } from './service-area.js';
 import { importLeads, validImport } from './crm-import.js';
+import { hasOpenSlot } from './intro-bookings.js';
 
 const rejection = { REJECTED: ['permanent', 'not_qualified'] };
 const welcomeErrors = {
   NOT_FOUND: 'Aday bulunamadı.', OUT_OF_AREA: 'Aday hizmet alanında görünmüyor. Önce hizmet alanına alın.',
   CLOSED: 'Kapanmış adaya mesaj gönderilmez.', NOT_CONFIGURED: 'Kapso bağlantısı henüz tanımlı değil.',
+  NO_SLOTS: 'Seçilebilecek boş saat yok. Önce Görüşme takvimi bölümünden saat açın.',
   NO_PHONE: 'Telefon numarası WhatsApp için geçerli değil.', ALREADY_SENT: 'Bu adaya mesaj gönderimi sürüyor.',
 };
 
@@ -156,7 +158,10 @@ export function installCrmAdmin(app, { pool, authenticateToken }) {
   }));
 
   app.post('/api/admin/crm/leads/:id/whatsapp', authenticateToken, run(async (req, res) => {
-    const result = await sendWelcome(pool, req.params.id, { manual: true, actorId: req.user.id });
+    // Toplu gönderim (once): mesaj almış kişiye ikinci kez gitmez, takvim boşken hiç gitmez.
+    const once = req.body?.once === true;
+    const result = once && kapsoReady() && !(await hasOpenSlot(pool)) ? { code: 'NO_SLOTS' }
+      : await sendWelcome(pool, req.params.id, { manual: !once, actorId: req.user.id });
     return welcomeErrors[result.code] ? res.status(409).json({ code: result.code, error: welcomeErrors[result.code] }) : res.json(result);
   }));
 

@@ -144,7 +144,7 @@ export function CrmImport({ leads, onDone }: { leads: CrmLead[] | null; onDone: 
 
   return <section className="max-w-xl space-y-4 rounded-lg border border-slate-200 bg-white p-5 text-sm">
     <h2 className="text-base font-bold">Excel’den aday ekle</h2>
-    <p className="text-slate-600">Dosyanın tamamını her seferinde yükleyebilirsiniz: kayıtlı telefon ve e-postalar atlanır, 7 Aralık 2026’dan önceki başvurular Eski lead bölümüne girer. Bu yolla eklenen adaylara otomatik WhatsApp mesajı gitmez.</p>
+    <p className="text-slate-600">Dosyanın tamamını her seferinde yükleyebilirsiniz: kayıtlı telefon ve e-postalar atlanır, 7 Aralık 2026’dan önceki başvurular Eski lead bölümüne girer. Bu yolla eklenen adaylara mesaj kendiliğinden gitmez; yükledikten sonra yukarıdaki “Tanıtım mesajı yolla” düğmesiyle gönderirsiniz.</p>
     <label className="block font-medium">Kayıt türü<select className={field + ' mt-1 w-full'} value={source} disabled={progress !== null}
       onChange={event => { setSource(event.target.value as keyof typeof kinds); setResult(null); }}>
       {Object.entries(kinds).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>

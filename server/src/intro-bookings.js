@@ -1,7 +1,7 @@
 import { isUuid } from './group-capacity.js';
 import { bookingToken, logEvent, siteUrl, transaction } from './crm-store.js';
 import { hostFree, hostReady, listHosts, refreshHosts } from './intro-hosts.js';
-import { deliver, kapsoConnected, templateMessage } from './kapso.js';
+import { deliver, firstName, kapsoConnected, templateMessage } from './kapso.js';
 
 const tokenShape = /^[\w-]{24}$/;
 const emailShape = /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/;
@@ -18,6 +18,12 @@ const answer = (res, error) => {
 // Şu andan en az 2 saat sonrası ve en çok 60 gün. Saat, onu açan kişilerden en az biri boşsa görünür.
 const openSlot = `${hostReady} AND ${hostFree} AND s.closed_at IS NULL AND s.starts_at>now()+interval '2 hours' AND s.starts_at<now()+interval '60 days'
   AND NOT EXISTS(SELECT 1 FROM intro_bookings taken WHERE taken.slot_id=s.id AND taken.state<>'cancelled')`;
+
+/** Adayın takviminde seçebileceği en az bir saat var mı? */
+export async function hasOpenSlot(pool) {
+  await refreshHosts(pool);
+  return Boolean((await pool.query(`SELECT 1 FROM intro_slots s JOIN intro_hosts h ON h.id=s.host_id WHERE ${openSlot} LIMIT 1`)).rowCount);
+}
 
 const bookingSql = `SELECT b.id,b.state,b.email_state,s.starts_at AS "startsAt",s.ends_at AS "endsAt",s.meet_url AS "meetUrl",u.name AS host
   FROM intro_bookings b JOIN intro_slots s ON s.id=b.slot_id JOIN intro_hosts u ON u.id=s.host_id`;
@@ -40,7 +46,7 @@ async function tellWhatsapp(pool, booking, time, cancelled, onlyHost) {
     booked && !cancelled && !onlyHost && deliver(pool, { id: booking.visitorId, name: booking.name, phone: booking.phone }, {
       kind: 'BOOKED', message: templateMessage(booked, [time], booking.token), body: 'Görüşme onayı: ' + time }),
     host && booking.hostPhone && deliver(pool, { id: booking.visitorId, name: booking.host, phone: booking.hostPhone }, {
-      kind: 'HOST', message: templateMessage(host, [cancelled ? 'iptal edildi' : 'planlandı', booking.name, time]),
+      kind: 'HOST', message: templateMessage(host, [firstName(booking.host), cancelled ? 'iptal edildi' : 'planlandı', booking.name, time]),
       body: booking.host + ' için: görüşme ' + (cancelled ? 'iptal edildi: ' : 'planlandı: ') + time }),
   ]);
 }

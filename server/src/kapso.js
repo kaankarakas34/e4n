@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import express from 'express';
-import { leadArea } from './service-area.js';
+import { leadArea, plain } from './service-area.js';
 import { bookingToken, logEvent, whatsappNumber } from './crm-store.js';
 
 const env = () => process.env;
@@ -33,6 +33,33 @@ export function welcomeTemplate(token) {
 export const templateMessage = (template, values, token) => () => ({ type: 'template', template: { name: template, language: language(), components: [
   ...(values.length ? [{ type: 'body', parameters: values.map(text => ({ type: 'text', text })) }] : []), ...(token ? [button(token)] : [])] } });
 
+async function post(to, message, fetchImpl = fetch) {
+  try {
+    const response = await fetchImpl(`${env().KAPSO_API_URL || 'https://api.kapso.ai/meta/whatsapp/v24.0'}/${env().KAPSO_PHONE_NUMBER_ID}/messages`, {
+      method: 'POST', signal: AbortSignal.timeout(6000),
+      headers: { 'content-type': 'application/json', 'x-api-key': env().KAPSO_API_KEY },
+      body: JSON.stringify({ messaging_product: 'whatsapp', to, ...message }),
+    });
+    const result = await response.json().catch(() => null);
+    const wamid = result?.messages?.[0]?.id ?? null;
+    if (response.ok && wamid) return { state: 'SENT', wamid, reason: '' };
+    if (response.status >= 400 && response.status < 500) {
+      return { state: 'FAILED', wamid, reason: String(result?.error?.message ?? result?.error ?? response.status).slice(0, 300) };
+    }
+  } catch { /* Yanıt alınamadı: mesaj gitmiş olabilir. */ }
+  return { state: 'UNKNOWN', wamid: null, reason: '' };
+}
+
+/** Tanıtım mesajındaki "Beni yetkiliye yönlendir" düğmesi: KAPSO_STAFF_PHONES'taki numaralara adayın numarası gider. */
+const wantsStaff = message => plain(message.button?.text ?? message.interactive?.button_reply?.title).includes('yetkili');
+async function alertStaff(phone) {
+  const name = env().KAPSO_STAFF_TEMPLATE;
+  const staff = (env().KAPSO_STAFF_PHONES ?? '').split(',').map(whatsappNumber).filter(Boolean);
+  if (!kapsoConnected() || !name || !staff.length) return 'Bildirim ayarlı değil.';
+  const results = await Promise.all(staff.map(to => post(to, templateMessage(name, ['+' + phone])())));
+  return `${results.filter(item => item.state === 'SENT').length} / ${staff.length} yetkiliye bildirildi.`;
+}
+
 /** Mesajı önce kaydeder, sonra gönderir. Yanıt alınamazsa UNKNOWN kalır ve kendiliğinden yinelenmez. */
 export async function deliver(pool, lead, { kind, message, body, actorId = null, requestId = null, fetchImpl = fetch }) {
   const { rows: [saved] } = await pool.query(`INSERT INTO crm_messages(visitor_id,direction,kind,body,state,actor_id,request_id)
@@ -41,20 +68,7 @@ export async function deliver(pool, lead, { kind, message, body, actorId = null,
   const to = whatsappNumber(lead.phone);
   let state = 'UNKNOWN', wamid = null, reason = '';
   if (!to) { state = 'FAILED'; reason = 'Telefon numarası WhatsApp için geçerli değil.'; }
-  else try {
-    const response = await fetchImpl(`${env().KAPSO_API_URL || 'https://api.kapso.ai/meta/whatsapp/v24.0'}/${env().KAPSO_PHONE_NUMBER_ID}/messages`, {
-      method: 'POST', signal: AbortSignal.timeout(6000),
-      headers: { 'content-type': 'application/json', 'x-api-key': env().KAPSO_API_KEY },
-      body: JSON.stringify({ messaging_product: 'whatsapp', to, ...message(lead) }),
-    });
-    const result = await response.json().catch(() => null);
-    wamid = result?.messages?.[0]?.id ?? null;
-    if (response.ok && wamid) state = 'SENT';
-    else if (response.status >= 400 && response.status < 500) {
-      state = 'FAILED';
-      reason = String(result?.error?.message ?? result?.error ?? response.status).slice(0, 300);
-    }
-  } catch { /* Yanıt alınamadı: mesaj gitmiş olabilir. */ }
+  else ({ state, wamid, reason } = await post(to, message(lead), fetchImpl));
   await pool.query('UPDATE crm_messages SET state=$2,wamid=$3,error=$4 WHERE id=$1', [saved.id, state, wamid, reason]);
   return { state, reason };
 }
@@ -108,10 +122,12 @@ export function installKapsoWebhook(app, { pool }) {
           const { rows: [lead] } = await pool.query(`SELECT id FROM public_visitors
             WHERE right(regexp_replace(coalesce(phone,''),'\\D','','g'),10)=right($1,10)
             ORDER BY (whatsapp_state IS NOT NULL) DESC,created_at DESC LIMIT 1`, [phone]);
-          if (!lead) continue;
+          if (!lead) { if (wantsStaff(message)) await alertStaff(phone); continue; }
           const text = message.text?.body ?? message.button?.text ?? message.interactive?.button_reply?.title ?? message[message.type]?.caption ?? '(' + (mediaNames[message.type] ?? 'mesaj') + ')';
-          await pool.query(`INSERT INTO crm_messages(wamid,visitor_id,direction,kind,body,state) VALUES ($1,$2,'IN','REPLY',$3,'RECEIVED')
+          const { rowCount: isNew } = await pool.query(`INSERT INTO crm_messages(wamid,visitor_id,direction,kind,body,state) VALUES ($1,$2,'IN','REPLY',$3,'RECEIVED')
             ON CONFLICT (wamid) DO NOTHING`, [message.id, lead.id, String(text).slice(0, 5000)]);
+          // Kapso aynı olayı yeniden yollarsa yetkililere ikinci bildirim gitmez.
+          if (isNew && wantsStaff(message)) await logEvent(pool, lead.id, 'STAFF_REQUESTED', await alertStaff(phone));
           continue;
         }
         const state = reported[event.replace('whatsapp.message.', '')];

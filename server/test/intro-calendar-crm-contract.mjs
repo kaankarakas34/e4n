@@ -167,6 +167,17 @@ try {
   assert.equal((await call('POST', chat, { text: 'Geç kaldı', requestId: crypto.randomUUID() }, admin)).data.code, 'WINDOW_CLOSED');
   assert.equal((await call('POST', chat, { text: 'x', requestId }, member)).status, 403);
 
+  // "Beni yetkiliye yönlendir": iki yetkiliye adayın numarası bir kez gider, düz yazıda gitmez
+  Object.assign(process.env, { KAPSO_STAFF_TEMPLATE: 'e4n_yetkili_talebi', KAPSO_STAFF_PHONES: '+90 555 000 09 01, 05550000902' });
+  const staffBefore = sent.length, press = { id: 'wamid.staff', from: '905550000001', type: 'button', button: { text: 'Beni yetkiliye yönlendir', payload: 'Beni yetkiliye yönlendir' } };
+  for (let i = 0; i < 2; i++) assert.equal(await kapso('received', press), 200);
+  assert.equal(await kapso('received', { id: 'wamid.staff2', from: '905550000001', type: 'text', text: { body: 'yetkili kim' } }), 200);
+  const alerts = sent.slice(staffBefore);
+  assert.deepEqual(alerts.map(item => item.to).sort(), ['905550000901', '905550000902']);
+  assert.ok(alerts.every(item => item.template.name === 'e4n_yetkili_talebi' && item.template.components[0].parameters[0].text === '+905550000001'));
+  assert.equal((await one("SELECT detail FROM crm_events WHERE visitor_id=$1 AND kind='STAFF_REQUESTED'", [lead.id])).detail, '2 / 2 yetkiliye bildirildi.');
+  await pool.query("DELETE FROM crm_messages WHERE wamid IN ('wamid.staff','wamid.staff2')");
+
   // Sorumlu kişi yalnız yönetici olabilir
   assert.equal((await call('PUT', `/admin/crm/leads/${lead.id}/owner`, { ownerId: member.id }, admin)).status, 400);
   assert.equal((await call('PUT', `/admin/crm/leads/${lead.id}/owner`, { ownerId: admin.id }, admin)).status, 200);

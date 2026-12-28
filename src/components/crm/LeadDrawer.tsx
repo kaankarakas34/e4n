@@ -9,7 +9,7 @@ import { todayKind } from './today';
 import { cityOf, closedStages, dateTime, field, sourceLabel, whatsappLabels, whatsappTone, type Stage } from './crmShared';
 
 const eventLabels: Record<string, string> = {
-  META_APPLIED: 'Meta reklamından başvurdu', META_REAPPLIED: 'Meta reklamından yeniden başvurdu', ACCOUNT_OPENED: 'E4N hesabından görüşme istedi',
+  META_APPLIED: 'Meta reklamından başvurdu', META_REAPPLIED: 'Meta reklamından yeniden başvurdu', REAPPLIED: 'Yeniden başvurdu (dosyadan eklendi)', ACCOUNT_OPENED: 'E4N hesabından görüşme istedi',
   WHATSAPP_SENT: 'WhatsApp mesajı gönderildi', WHATSAPP_FAILED: 'WhatsApp mesajı gönderilemedi', WHATSAPP_UNKNOWN: 'WhatsApp gönderiminin sonucu alınamadı',
   PROFESSION: 'Meslek değişti', OWNER: 'Sorumlu değişti', HANDLED: 'İlgilenildi', BOOKED: 'Görüşme saati seçti', BOOKING_CHANGED: 'Görüşme saatini değiştirdi', BOOKING_CANCELLED: 'Görüşme iptal edildi',
   MET: 'Görüşme yapıldı', NO_SHOW: 'Görüşmeye katılmadı', NOTE: 'Not', STATUS: 'Aşama değişti', ACTIVATED: 'Yeni adaylara alındı', AREA_IN: 'Hizmet alanına alındı', AREA_OUT: 'Hizmet alanı dışına alındı',

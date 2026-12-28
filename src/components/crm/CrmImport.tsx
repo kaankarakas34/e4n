@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import * as XLSX from 'xlsx';
-import { api } from '../../api/api';
-import type { CrmLead } from '../../api/intro';
+import { crmApi, readError, type CrmLead, type ImportResult, type ImportRow } from '../../api/intro';
 import { Button } from '../../shared/Button';
 import { field } from './crmShared';
 
-type Row = { name: string; email: string; phone: string; profession: string; form_data: Record<string, string> };
+// server/src/crm-import.js ile aynı tarih; son kararı sunucu verir.
+const newSince = Date.parse('2026-12-07T00:00:00+03:00');
+const batchSize = 25;
 const kinds = { meta_import: 'Meta reklam formu', education_application: 'Eğitim başvurusu', legacy_data: 'Eski kayıt' };
 
 const getRowVal = (row: Record<string, unknown>, keywords: string[]) => {
@@ -67,36 +68,45 @@ const getRowVal = (row: Record<string, unknown>, keywords: string[]) => {
   return undefined;
 };
 
-const phoneKey = (value?: string | null) => String(value ?? '').replace(/\D/g, '').slice(-10);
+const phoneKey = (value?: string | null) => { const digits = String(value ?? '').replace(/\D/g, ''); return digits.length >= 7 ? digits.slice(-10) : ''; };
 const emailKey = (value?: string | null) => String(value ?? '').trim().toLowerCase();
 
 function parse(data: Record<string, unknown>[], source: string, leads: CrmLead[]) {
-  const phones = new Set(leads.map(lead => phoneKey(lead.phone)).filter(Boolean));
-  const emails = new Set(leads.map(lead => emailKey(lead.email)).filter(Boolean));
-  const rows: Row[] = [];
-  let duplicates = 0;
+  // Anahtar: telefon veya e-posta; değer: kayıt Eski lead bölümünde mi.
+  const known = new Map<string, { legacy: boolean }>();
+  for (const { phone, email, legacy } of leads) for (const key of [phoneKey(phone), emailKey(email)]) if (key && known.get(key)?.legacy !== false) known.set(key, { legacy });
+  const rows: ImportRow[] = [], fresh: ImportRow[] = [];
+  const count: ImportResult = { added: 0, old: 0, reapplied: 0, duplicates: 0 };
   for (const item of data) {
     const read = (...names: string[]) => { const value = getRowVal(item, names); return value instanceof Date ? value.toISOString() : String(value ?? '').trim(); };
     const name = read('first_name', 'first name', 'firstname', 'name', 'ad', 'adı', 'adsoyad', 'ad soyad', 'ad_soyad');
-    if (!name) continue;
     const email = read('email', 'e-mail', 'eposta', 'e-posta');
     const phone = read('phone_number', 'phone', 'tel', 'telefon', 'telefon_numarası', 'telefon numarası');
+    if (!name && !email && !phone) continue;
     const work = read('çalışma_durumunuz', 'unvan', 'ünvan', 'calisma_durumu', 'calisma_durumunuz_/_unvaniniz');
     const sector = read('faaliyet_gösterdiğiniz_sektör', 'sektör', 'sektor', 'is_kolu', 'iş_kolu', 'faaliyet_gosterilen');
-    if ((phoneKey(phone) && phones.has(phoneKey(phone))) || (emailKey(email) && emails.has(emailKey(email)))) { duplicates++; continue; }
-    if (phoneKey(phone)) phones.add(phoneKey(phone));
-    if (emailKey(email)) emails.add(emailKey(email));
-    rows.push({ name, email, phone, profession: source === 'education_application' ? work || sector : sector || work, form_data: {
+    const row: ImportRow = { name, email, phone, profession: source === 'education_application' ? work || sector : sector || work, form_data: {
       city: read('city', 'sehir', 'şehir', 'il', 'ili', 'sehirler', 'şehirler'), own_business: read('kendi_işinizin_sahibi_misiniz', 'kendi_isiniz', 'sahibi_misiniz', 'is_sahibi'),
       platform: read('platform'), created_time: read('created_time', 'tarih', 'created_at'), work_status: work,
       // Reklam raporu elle eklenen Meta adaylarını da doğru reklamda saysın.
-      ...(source === 'meta_import' && Object.fromEntries(['ad_id', 'ad_name', 'campaign_name', 'form_id'].map(name => ['meta_' + name, String(item[name] ?? '').trim()]))) } });
+      ...(source === 'meta_import' && Object.fromEntries(['ad_id', 'ad_name', 'campaign_name', 'form_id'].map(name => ['meta_' + name, String(item[name] ?? '').trim()]))) } };
+    rows.push(row);
+    const applied = Date.parse(row.form_data.created_time), keys = [phoneKey(phone), emailKey(email)].filter(Boolean);
+    const matches = keys.flatMap(key => known.get(key) ?? []);
+    if (matches.length && !(applied >= newSince && matches.every(match => match.legacy))) { count.duplicates++; continue; }
+    const legacy = applied < newSince;
+    count[matches.length ? 'reapplied' : legacy ? 'old' : 'added']++;
+    if (!legacy) fresh.push(row);
+    for (const key of keys) known.set(key, { legacy });
   }
-  return { rows, duplicates };
+  return { rows, fresh, count };
 }
 
+const summary = ({ added, old, reapplied, duplicates }: ImportResult) => [`${added} yeni aday`, reapplied && `${reapplied} yeniden başvuran eski lead`,
+  old && `${old} eski başvuru (Eski lead bölümüne)`, `${duplicates} zaten kayıtlı, atlandı`].filter(Boolean).join(' · ') + '.';
+
 /** Excel/CSV aktarımı. Aktarılan adaylara otomatik mesaj gitmez. */
-export function CrmImport({ leads, onDone }: { leads: CrmLead[]; onDone: () => Promise<void> }) {
+export function CrmImport({ leads, onDone }: { leads: CrmLead[] | null; onDone: () => Promise<void> }) {
   const [source, setSource] = useState<keyof typeof kinds>('meta_import');
   const [result, setResult] = useState<ReturnType<typeof parse> | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -105,7 +115,7 @@ export function CrmImport({ leads, onDone }: { leads: CrmLead[]; onDone: () => P
   async function read(file?: File) {
     setResult(null);
     setMessage('');
-    if (!file) return;
+    if (!file || !leads) return;
     try {
       const bytes = await file.arrayBuffer();
       // Meta'nın CSV dosyaları UTF-8 olabilir; işaretsiz dosyada Türkçe harfler bozulmasın.
@@ -117,27 +127,32 @@ export function CrmImport({ leads, onDone }: { leads: CrmLead[]; onDone: () => P
   }
   async function save() {
     if (!result) return;
-    let failed = 0;
-    for (const [index, row] of result.rows.entries()) {
-      setProgress(index + 1);
-      await api.submitPublicVisitorApplication({ ...row, source, kvkk_accepted: true }).catch(() => { failed++; });
+    const total: ImportResult = { added: 0, old: 0, reapplied: 0, duplicates: 0 };
+    let failed = '';
+    for (let start = 0; start < result.rows.length && !failed; start += batchSize) {
+      setProgress(start);
+      try {
+        const saved = await crmApi.importLeads(source, result.rows.slice(start, start + batchSize));
+        for (const key of Object.keys(total) as (keyof ImportResult)[]) total[key] += saved[key];
+      } catch (error) { failed = ' Kalan kayıtlar eklenemedi: ' + readError(error) + ' Dosyayı yeniden seçin; eklenenler atlanır.'; }
     }
     setProgress(null);
-    setMessage(result.rows.length - failed + ' aday eklendi.' + (failed ? ' ' + failed + ' aday eklenemedi.' : ''));
+    setMessage(summary(total) + failed);
     setResult(null);
     await onDone();
   }
 
   return <section className="max-w-xl space-y-4 rounded-lg border border-slate-200 bg-white p-5 text-sm">
     <h2 className="text-base font-bold">Excel’den aday ekle</h2>
-    <p className="text-slate-600">Kayıtlı telefon ve e-postalar atlanır. Bu yolla eklenen adaylara otomatik WhatsApp mesajı gitmez.</p>
+    <p className="text-slate-600">Dosyanın tamamını her seferinde yükleyebilirsiniz: kayıtlı telefon ve e-postalar atlanır, 7 Aralık 2026’dan önceki başvurular Eski lead bölümüne girer. Bu yolla eklenen adaylara otomatik WhatsApp mesajı gitmez.</p>
     <label className="block font-medium">Kayıt türü<select className={field + ' mt-1 w-full'} value={source} disabled={progress !== null}
       onChange={event => { setSource(event.target.value as keyof typeof kinds); setResult(null); }}>
       {Object.entries(kinds).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
-    <input key={source + message} aria-label="Dosya" type="file" accept=".xlsx,.xls,.csv" disabled={progress !== null} onChange={event => read(event.target.files?.[0])} />
-    {result && <div className="space-y-3"><p><strong>{result.rows.length}</strong> yeni aday, {result.duplicates} kayıtlı aday bulundu.</p>
-      <ul className="divide-y divide-slate-100">{result.rows.slice(0, 5).map((row, index) => <li key={index} className="py-1.5">{[row.name, row.phone, row.form_data.city].filter(Boolean).join(' · ')}</li>)}</ul>
-      <Button disabled={!result.rows.length || progress !== null} onClick={save}>{progress !== null ? `${progress} / ${result.rows.length}` : 'CRM’e ekle'}</Button></div>}
+    <input key={source + message} aria-label="Dosya" type="file" accept=".xlsx,.xls,.csv" disabled={!leads || progress !== null} onChange={event => read(event.target.files?.[0])} />
+    {!leads && <p>Kayıtlı adaylar yükleniyor. Liste gelince dosya seçebilirsiniz.</p>}
+    {result && <div className="space-y-3"><p className="font-medium">{summary(result.count)}</p>
+      <ul className="divide-y divide-slate-100">{result.fresh.slice(0, 5).map((row, index) => <li key={index} className="py-1.5">{[row.name, row.phone, row.form_data.city].filter(Boolean).join(' · ')}</li>)}</ul>
+      <Button disabled={result.count.duplicates === result.rows.length || progress !== null} onClick={save}>{progress !== null ? `${progress} / ${result.rows.length}` : 'CRM’e ekle'}</Button></div>}
     {message && <p role="status" className="font-medium">{message}</p>}
   </section>;
 }

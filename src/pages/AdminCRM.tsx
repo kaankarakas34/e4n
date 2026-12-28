@@ -138,7 +138,7 @@ export function AdminCRM() {
         }} /> : <p className="text-sm">{loading ? 'Adaylar yükleniyor…' : 'Adaylar yüklenemedi.'}</p>)}
         {view === 'report' && <AdReport leads={leads.filter(lead => !lead.legacy)} />}
         {view === 'calendar' && <IntroCalendarAdmin onOpenLead={setOpenId} onChanged={load} />}
-        {view === 'import' && <CrmImport leads={leads} onDone={load} />}
+        {view === 'import' && <CrmImport leads={data?.leads ?? null} onDone={load} />}
         {view === 'leads' && <>
           <div className="flex flex-wrap items-center gap-2">
             {(Object.keys(scopeLabels) as Scope[]).map(id => <button key={id} type="button" aria-pressed={scope === id} onClick={() => { setScope(id); setLimit(pageSize); }}

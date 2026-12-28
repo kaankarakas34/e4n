@@ -20,6 +20,8 @@ export type SeatGroup = { id: string; name: string; state: 'OPEN' | 'TAKEN' | 'H
 export type CrmMessage = { id: string; direction: 'IN' | 'OUT'; kind: string; body: string; state: string; error: string; createdAt: string; actor: string | null };
 export type CrmData = { kapso: boolean; reminders: boolean; meta: boolean; me: string; owners: { id: string; name: string }[]; professions: string[]; missingMeta: { count: number; error: string | null }; leads: CrmLead[] };
 export type CrmEvent = { id: string; kind: string; detail: string; createdAt: string; actor: string | null };
+export type ImportRow = { name: string; email: string; phone: string; profession: string; form_data: Record<string, string> };
+export type ImportResult = { added: number; old: number; reapplied: number; duplicates: number };
 export type AdminSlot = {
   id: string; startsAt: string; endsAt: string; meetUrl: string; hostId: string; host: string;
   bookingId: string | null; state: string | null; emailState: string | null; visitorId: string | null; visitorName: string | null; visitorPhone: string | null;
@@ -60,6 +62,7 @@ export const crmApi = {
   reply: (id: string, text: string, requestId: string): Promise<{ state: string; reason?: string }> => send('POST', lead(id) + '/messages', { text, requestId }),
   whatsapp: (id: string): Promise<{ code: string; reason?: string }> => send('POST', lead(id) + '/whatsapp'),
   link: (id: string): Promise<{ url: string }> => send('POST', lead(id) + '/link'),
+  importLeads: (source: string, rows: ImportRow[]): Promise<ImportResult> => send('POST', '/admin/crm/import', { source, rows }),
   retryMeta: (): Promise<{ saved: number; failed: number }> => send('POST', '/admin/crm/meta/retry'),
   calendar: (): Promise<AdminCalendar> => request('/admin/intro/calendar'),
   openSlots: (plan: { hostId: string; days: string[]; from: string; to: string; minutes: number; meetUrl: string }): Promise<{ created: number; skipped: number }> => send('POST', '/admin/intro/slots', plan),

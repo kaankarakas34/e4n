@@ -222,6 +222,23 @@ try {
   assert.equal((await call('POST', `/admin/crm/leads/${old.id}/activate`, {}, admin)).status, 200);
   assert.equal((await listed(old.id)).legacy, false);
 
+  // Dosyadan ekleme: tamamı yeniden yüklenebilir, eski tarihliler eski bölüme girer, yeniden başvuran öne çıkar
+  const row = (n, created_time, extra = {}) => ({ name: 'Dosya ' + n, email: `dosya${n}@example.invalid`, phone: '+9055500008' + n, profession: 'Test', form_data: { city: 'İzmir', created_time }, ...extra });
+  const [recent, october] = ['2026-12-28T09:00:00.000Z', '2026-10-14T09:00:00.000Z'];
+  const waiting = await one("INSERT INTO public_visitors(name,email,phone,source,status,legacy) VALUES ('Bekleyen','bekleyen@example.invalid','0555 000 08 83','legacy_data','CONTACTED',true) RETURNING id");
+  const rows = [row(80, recent), row(81, october), row(82, october), row(82, recent, { email: '' }), row(83, recent, { email: '' }), row(80, recent, { phone: '' }), row(84, '', { name: '' })];
+  const upload = body => call('POST', '/admin/crm/import', body, admin);
+  const sentBefore = sent.length, file = { source: 'meta_import', rows };
+  const uploads = (await Promise.all([upload(file), upload(file)])).map(item => item.data);
+  uploads.sort((a, b) => b.added - a.added);
+  assert.deepEqual(uploads, [{ added: 2, old: 2, reapplied: 2, duplicates: 1 }, { added: 0, old: 0, reapplied: 0, duplicates: 7 }]);
+  const named = async name => (await call('GET', '/admin/crm/leads', null, admin)).data.leads.filter(item => item.name === name);
+  assert.deepEqual((await Promise.all(['Dosya 80', 'Dosya 81', 'Dosya 82', 'İsimsiz başvuru'].map(named))).map(list => list.map(item => item.legacy)), [[false], [true], [false], [false]]);
+  assert.equal((await listed(waiting.id)).legacy, false); assert.equal((await listed(waiting.id)).status, 'CONTACTED');
+  assert.equal(sent.length, sentBefore);
+  assert.equal((await upload({ source: 'web', rows })).status, 400); assert.equal((await upload({ source: 'meta_import', rows: [] })).status, 400);
+  assert.equal((await call('POST', '/admin/crm/import', file, member)).status, 403);
+
   // Seçilmeyen formların başvuruları alınmaz
   process.env.META_FORM_IDS = '850509851184981';
   assert.equal(await notifyMeta([70]), 200);

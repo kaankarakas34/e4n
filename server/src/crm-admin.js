@@ -5,6 +5,7 @@ import { remindersReady } from './crm-reminders.js';
 import { readSeats } from './crm-seats.js';
 import { metaReady, processLead } from './meta-leads.js';
 import { leadArea } from './service-area.js';
+import { importLeads, validImport } from './crm-import.js';
 
 const rejection = { REJECTED: ['permanent', 'not_qualified'] };
 const welcomeErrors = {
@@ -82,6 +83,11 @@ export function installCrmAdmin(app, { pool, authenticateToken }) {
     if (!rowCount) return res.status(404).json({ error: 'Aday bulunamadı.' });
     await logEvent(pool, req.params.id, 'OWNER', owner.name, req.user.id);
     return res.json({ success: true });
+  }));
+
+  app.post('/api/admin/crm/import', authenticateToken, run(async (req, res) => {
+    if (!validImport(req.body)) return res.status(400).json({ error: 'Dosyadaki kayıtlar okunamadı.' });
+    return res.json(await importLeads(pool, { source: req.body.source, rows: req.body.rows, actorId: req.user.id }));
   }));
 
   app.post('/api/admin/crm/leads/:id/activate', authenticateToken, run(async (req, res) => {

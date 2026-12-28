@@ -39,4 +39,5 @@ Durum: `4e8a49e` 28 Aralık 2026'da üretimde, migration 0056 uygulandı. Meta b
 - 7-27 Aralık Meta dosyasındaki 55 başvuru 28 Aralık'ta canlıya eklendi, mesaj gönderilmedi: 47 hizmet alanında, 3 dışında, 5 kontrol bekler. Canlı sayım: 405 eski, 55 yeni kayıt.
 - Meta API okuması geçti (Graph API Explorer, E4N Lead Connector, v27.0): form aktif, 89 başvuru okunuyor, dosyadaki 55 başvurunun hepsi API'de var; kalan 34 kayıt 13-28 Ekim tarihli. Başvuru alanları ve reklam adı geliyor. Canlı bildirim (webhook) ve kalıcı sayfa anahtarı açık.
 - Çalıştırılmadı: `web-jobs-target-rules-and-scheduler` ve `web-job-operations` sözleşmeleri (Docker kapalı).
+- Excel'den ekle: dosyanın tamamı her seferinde yüklenebilir. Ayıklamayı sunucu yapar (`crm-import.js`): kayıtlı telefon/e-posta atlanır, 7 Aralık 2026'dan önceki başvuru Eski lead'e girer, yeniden başvuran eski lead yeni adaylara geçer. Meta xls dosyasıyla yerelde denendi: ilk yükleme 55 yeni, ikinci yükleme 55 atlandı.
 - Denenmedi: gerçek Meta başvurusu, gerçek WhatsApp mesajı (video başlığının biçimi dahil), gerçek e-posta.
